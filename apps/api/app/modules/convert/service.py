@@ -44,19 +44,11 @@ def detect_source_format(filename: str) -> str:
     return mapping.get(ext, "unknown")
 
 
-def estimate_pages(filename: str, file_size: int) -> int:
-    """
-    Lightweight page estimation.
-    Real PDF page count should use pypdf / pdfinfo in production worker.
-    """
-    fmt = detect_source_format(filename)
-    if fmt == "pdf":
-        return max(1, file_size // 45000)
-    if fmt in ("docx", "doc"):
-        return max(1, file_size // 35000)
-    if fmt in ("markdown", "txt", "html"):
-        return max(1, file_size // 2500)
-    return 1
+def estimate_pages(file_path: Path, source_format: str, file_size: int) -> int:
+    """Accurate page count for PDF; size-based estimate otherwise."""
+    from app.modules.convert.converter import estimate_pages as _estimate
+
+    return _estimate(file_path, source_format, file_size)
 
 
 async def save_upload_file(
@@ -71,7 +63,8 @@ async def save_upload_file(
     dest = storage_dir / safe_name
     dest.write_bytes(content)
 
-    page_count = estimate_pages(safe_name, len(content))
+    source_format = detect_source_format(safe_name)
+    page_count = estimate_pages(dest, source_format, len(content))
     amount = round(page_count * settings.PRICE_PER_PAGE, 2)
     relative_path = f"{get_date_path()}/{record_id}"
 
@@ -79,7 +72,7 @@ async def save_upload_file(
         record_id=record_id,
         original_filename=safe_name,
         stored_path=relative_path,
-        source_format=detect_source_format(safe_name),
+        source_format=source_format,
         target_format=target_format.lower(),
         page_count=page_count,
         amount=amount,

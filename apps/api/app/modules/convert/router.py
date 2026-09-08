@@ -125,56 +125,44 @@ def download_result(record_id: str, db: Session = Depends(get_db)):
 
 async def _run_conversion_task(record_id: str):
     """
-    演示转换任务。生产环境应放入 Celery / ARQ 等任务队列，
-    并调用 markitdown / docling / pandoc 完成真实转换。
+    真实转换任务：源文件 → Markdown → 目标格式。
+    使用 pandoc / pdftotext / pypdf。
+    生产环境建议迁移至 Celery / ARQ 等任务队列。
     """
     from app.db.session import SessionLocal
+    from app.modules.convert.converter import convert_file
 
     db = SessionLocal()
     try:
         service.mark_processing(db, record_id)
-        await asyncio.sleep(2.5)  # 模拟耗时
+        # 短暂让出事件循环，便于前端立即看到 processing 状态
+        await asyncio.sleep(0.3)
 
         record = service.get_record(db, record_id)
         if not record:
             return
 
-        # 读取原文件生成简单 Markdown 预览（演示）
         src_dir = Path(settings.STORAGE_ROOT) / record.stored_path
         src_file = src_dir / record.original_filename
-        preview = f"# {record.original_filename}\n\n"
-        preview += f"- Record ID: {record.record_id}\n"
-        preview += f"- Source: {record.source_format}\n"
-        preview += f"- Target: {record.target_format}\n"
-        preview += f"- Pages: {record.page_count}\n\n"
-        preview += "（生产环境此处将调用开源模型完成真实 Markdown 转换，再输出目标格式）\n"
+        if not src_file.exists():
+            raise FileNotFoundError(f"源文件不存在: {src_file}")
 
-        if src_file.exists() and record.source_format in ("markdown", "txt", "html"):
-            try:
-                text = src_file.read_text(encoding="utf-8", errors="ignore")
-                preview = text[:6000]
-            except Exception:
-                pass
-
-        # 写出结果文件
         base = Path(record.original_filename).stem
-        if record.target_format == "txt":
-            result_name = f"{base}_converted.txt"
-            content = preview.encode("utf-8")
-        elif record.target_format == "html":
-            result_name = f"{base}_converted.html"
-            content = f"<!DOCTYPE html><html><body><pre>{preview}</pre></body></html>".encode("utf-8")
-        else:
-            result_name = f"{base}_converted.md"
-            content = preview.encode("utf-8")
 
-        result_path = src_dir / result_name
-        result_path.write_bytes(content)
+        # 在线程中执行阻塞的转换，避免阻塞事件循环
+        result_path, preview = await asyncio.to_thread(
+            convert_file,
+            src_file,
+            record.source_format or "unknown",
+            record.target_format,
+            src_dir,
+            base,
+        )
 
         service.complete_conversion(
             db=db,
             record_id=record_id,
-            result_filename=result_name,
+            result_filename=result_path.name,
             result_relative_path=record.stored_path,
             markdown_preview=preview,
         )

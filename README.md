@@ -81,15 +81,20 @@ API 文档：http://localhost:8000/docs
 
 1. 用户上传文件 → `POST /api/convert/upload`  
    - 按 `yyyy/mm/dd/{recordId}/` 落盘  
-   - 写入 `convert_records` 表，状态 `pending`，计算页数与金额  
+   - PDF 使用 pypdf/pdfinfo 精确计页，其他格式按大小估算  
+   - 写入 `convert_records` 表，状态 `pending`  
 2. 支付（当前为模拟接口）→ `POST /api/convert/pay`  
    - 状态改为 `paid`，触发后台转换任务  
-3. 转换任务（演示为内存异步任务）  
-   - 状态 `processing` → 生成结果文件 → `success`  
+3. **真实转换任务**（`app/modules/convert/converter.py`）  
+   - 源文件 → Markdown 中间格式（pandoc / pdftotext）  
+   - Markdown → 目标格式（pandoc：html / docx / pdf / txt / markdown）  
+   - 状态 `processing` → `success` / `failed`  
 4. 轮询 `GET /api/convert/status/{record_id}`  
 5. 下载 `GET /api/convert/download/{record_id}`
 
-生产环境请将转换任务迁移至 Celery / ARQ，并接入真实支付回调与开源转换引擎（markitdown / docling + pandoc）。
+**依赖的系统工具**：`pandoc`、`pdftotext`、`pdfinfo`（可选 `pdflatex` 以支持 PDF 输出）。
+
+生产环境建议将转换任务迁移至 Celery / ARQ，并接入真实支付回调。
 
 ## 后续扩展
 

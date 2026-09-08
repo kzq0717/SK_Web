@@ -9,8 +9,6 @@ pydantic>=2.9.0
 pydantic-settings>=2.6.0
 python-dotenv>=1.0.1
 alembic>=1.14.0
-# Optional for real conversion (install when needed)
-# markitdown
-# pypdf
-# python-docx
-# pandoc is system binary
+pypdf>=5.0.0
+# System tools required: pandoc, pdftotext, pdfinfo
+# Optional later: markitdown, docling, python-docx
