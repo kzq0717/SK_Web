@@ -2,36 +2,28 @@
 Real file conversion engine for SK Platform.
 
 Pipeline:
-  1. Source file → Markdown (intermediate representation)
-  2. Markdown → target format (markdown / txt / html / docx / pdf)
+  1. Source file → intermediate (prefer structure-preserving HTML for PDF)
+  2. Intermediate → target format
 
-Tools used (system + Python):
-  - pandoc  : primary converter (docx, html, markdown, pdf, etc.)
-  - pdftotext / pdfinfo : PDF text extraction & page count
-  - pypdf   : accurate PDF page count (fallback)
+PDF layout preservation strategy (best-effort):
+  - Source PDF → complex HTML via pdftohtml (-c -s -noframes), keeps positions/fonts better
+  - Enrich with pdfplumber tables when available
+  - HTML → Markdown/DOCX/etc. via pandoc (structure retained better than plain text)
+  - Fallback chain: pdftohtml → pdftotext -layout → pandoc
+  - Target PDF: pandoc + lualatex/pdflatex for higher quality output
 """
 
 from __future__ import annotations
 
 import logging
+import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Optional, Tuple
 
 logger = logging.getLogger(__name__)
-
-# pandoc input/output format aliases
-PANDOC_FROM = {
-    "markdown": "markdown",
-    "md": "markdown",
-    "html": "html",
-    "htm": "html",
-    "docx": "docx",
-    "doc": "docx",  # best-effort; old .doc may fail
-    "txt": "markdown",  # treat plain text as markdown
-    "pdf": None,  # special handling
-}
 
 PANDOC_TO = {
     "markdown": ("markdown", ".md"),
@@ -43,8 +35,7 @@ PANDOC_TO = {
 }
 
 
-def _run(cmd: list[str], timeout: int = 120) -> Tuple[int, str, str]:
-    """Run subprocess and return (returncode, stdout, stderr)."""
+def _run(cmd: list[str], timeout: int = 180) -> Tuple[int, str, str]:
     try:
         proc = subprocess.run(
             cmd,
@@ -60,8 +51,15 @@ def _run(cmd: list[str], timeout: int = 120) -> Tuple[int, str, str]:
         return -1, "", str(e)
 
 
+def _which(name: str) -> Optional[str]:
+    return shutil.which(name)
+
+
+# ---------------------------------------------------------------------------
+# Page count
+# ---------------------------------------------------------------------------
+
 def get_pdf_page_count(file_path: Path) -> int:
-    """Accurate PDF page count via pypdf, fallback to pdfinfo."""
     try:
         from pypdf import PdfReader
 
@@ -70,7 +68,7 @@ def get_pdf_page_count(file_path: Path) -> int:
     except Exception as e:
         logger.warning("pypdf page count failed: %s", e)
 
-    code, out, err = _run(["pdfinfo", str(file_path)], timeout=30)
+    code, out, _ = _run(["pdfinfo", str(file_path)], timeout=30)
     if code == 0:
         for line in out.splitlines():
             if line.lower().startswith("pages:"):
@@ -82,7 +80,6 @@ def get_pdf_page_count(file_path: Path) -> int:
 
 
 def estimate_pages(file_path: Path, source_format: str, file_size: int) -> int:
-    """Return page count; use real count for PDF."""
     if source_format == "pdf" and file_path.exists():
         return get_pdf_page_count(file_path)
     if source_format in ("docx", "doc"):
@@ -92,18 +89,223 @@ def estimate_pages(file_path: Path, source_format: str, file_size: int) -> int:
     return max(1, file_size // 40000)
 
 
+# ---------------------------------------------------------------------------
+# PDF → structured intermediate (layout-preserving)
+# ---------------------------------------------------------------------------
+
+def _pdf_to_html_pdftohtml(src: Path, work_dir: Path) -> Optional[Path]:
+    """
+    Use poppler pdftohtml complex mode for better layout retention.
+    -c  complex document
+    -s  single document
+    -noframes
+    -dataurls  embed images as data URLs when possible
+    """
+    if not _which("pdftohtml"):
+        return None
+
+    out_html = work_dir / "pdftohtml_out.html"
+    cmd = [
+        "pdftohtml",
+        "-c",
+        "-s",
+        "-noframes",
+        "-enc",
+        "UTF-8",
+        "-q",
+        str(src),
+        str(out_html),
+    ]
+    # -dataurls may not exist on very old poppler; try with it first
+    code, _, err = _run(cmd + ["-dataurls"], timeout=180)
+    if code != 0 or not out_html.exists():
+        code, _, err = _run(cmd, timeout=180)
+
+    if code == 0 and out_html.exists() and out_html.stat().st_size > 50:
+        return out_html
+
+    # pdftohtml sometimes writes <name>s.html
+    candidates = list(work_dir.glob("*.html"))
+    for c in candidates:
+        if c.stat().st_size > 50:
+            return c
+    logger.warning("pdftohtml failed: %s", err[:300] if err else "no output")
+    return None
+
+
+def _pdf_tables_markdown(src: Path) -> str:
+    """Extract tables via pdfplumber and return Markdown tables."""
+    try:
+        import pdfplumber
+    except ImportError:
+        return ""
+
+    chunks: list[str] = []
+    try:
+        with pdfplumber.open(str(src)) as pdf:
+            for i, page in enumerate(pdf.pages, start=1):
+                tables = page.extract_tables() or []
+                for t_idx, table in enumerate(tables, start=1):
+                    if not table or not any(table):
+                        continue
+                    md = _table_to_markdown(table)
+                    if md:
+                        chunks.append(f"\n\n<!-- table page={i} index={t_idx} -->\n\n{md}\n")
+    except Exception as e:
+        logger.warning("pdfplumber table extract failed: %s", e)
+    return "".join(chunks)
+
+
+def _table_to_markdown(table: list) -> str:
+    """Convert a pdfplumber table (list of rows) to GitHub-flavored Markdown."""
+    if not table:
+        return ""
+    # Normalize cells
+    rows = []
+    for row in table:
+        cells = [("" if c is None else str(c).replace("\n", " ").strip()) for c in row]
+        rows.append(cells)
+    if not rows:
+        return ""
+    width = max(len(r) for r in rows)
+    rows = [r + [""] * (width - len(r)) for r in rows]
+
+    header = rows[0]
+    body = rows[1:] if len(rows) > 1 else []
+    # If first row looks empty, synthesize header
+    if all(not c for c in header) and body:
+        header = [f"Col{i+1}" for i in range(width)]
+        body = rows
+
+    lines = [
+        "| " + " | ".join(header) + " |",
+        "| " + " | ".join(["---"] * width) + " |",
+    ]
+    for r in body:
+        lines.append("| " + " | ".join(r) + " |")
+    return "\n".join(lines)
+
+
+def _pdf_to_text_layout(src: Path) -> str:
+    code, out, err = _run(
+        ["pdftotext", "-layout", "-enc", "UTF-8", str(src), "-"],
+        timeout=120,
+    )
+    if code == 0 and out.strip():
+        return out
+    logger.warning("pdftotext -layout failed: %s", err[:300] if err else "")
+    return ""
+
+
+def _html_to_markdown(html: str) -> str:
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".html", encoding="utf-8", delete=False
+    ) as tmp:
+        tmp.write(html)
+        tmp_path = Path(tmp.name)
+    try:
+        code, out, err = _run(
+            [
+                "pandoc",
+                str(tmp_path),
+                "-f",
+                "html",
+                "-t",
+                "markdown",
+                "--wrap=none",
+                "--extract-media=.",
+            ],
+            timeout=120,
+        )
+        if code == 0 and out.strip():
+            return out
+        logger.warning("html→markdown failed: %s", err[:300] if err else "")
+        # crude strip tags fallback
+        text = re.sub(r"<script[\s\S]*?</script>", "", html, flags=re.I)
+        text = re.sub(r"<style[\s\S]*?</style>", "", text, flags=re.I)
+        text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I)
+        text = re.sub(r"</p>", "\n\n", text, flags=re.I)
+        text = re.sub(r"<[^>]+>", "", text)
+        return text
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+def pdf_to_intermediate(src: Path, target_format: str) -> Tuple[str, str]:
+    """
+    Convert PDF to intermediate content.
+
+    Returns:
+        (content, intermediate_kind) where intermediate_kind is 'html' or 'markdown'
+    Prefer HTML when target is html (max layout fidelity).
+    Otherwise produce Markdown enriched with tables.
+    """
+    with tempfile.TemporaryDirectory(prefix="sk_pdf_") as tmp:
+        work = Path(tmp)
+        html_path = _pdf_to_html_pdftohtml(src, work)
+        tables_md = _pdf_tables_markdown(src)
+
+        if html_path and html_path.exists():
+            html_content = html_path.read_text(encoding="utf-8", errors="ignore")
+            # When target is HTML, return HTML directly for best layout
+            if target_format == "html":
+                if tables_md:
+                    # Append tables section for data completeness
+                    html_content += (
+                        "\n<section id=\"extracted-tables\">\n"
+                        "<h2>Extracted Tables</h2>\n"
+                        f"<pre>{_escape_html(tables_md)}</pre>\n"
+                        "</section>\n"
+                    )
+                return html_content, "html"
+
+            # Otherwise convert HTML → Markdown (keeps headings/lists better than plain text)
+            md = _html_to_markdown(html_content)
+            if tables_md:
+                md = md.rstrip() + "\n\n## Extracted Tables\n" + tables_md
+            if md.strip():
+                return md, "markdown"
+
+        # Fallback: layout text
+        text = _pdf_to_text_layout(src)
+        if tables_md:
+            text = text.rstrip() + "\n\n## Extracted Tables\n" + tables_md
+        if text.strip():
+            return text, "markdown"
+
+        # Last resort: pandoc
+        code, out, err = _run(
+            ["pandoc", str(src), "-t", "markdown", "--wrap=none"],
+            timeout=120,
+        )
+        if code == 0 and out.strip():
+            return out, "markdown"
+
+        raise RuntimeError(
+            f"PDF extraction failed (pdftohtml/pdftotext/pandoc): {err[:400] if err else 'unknown'}"
+        )
+
+
+def _escape_html(s: str) -> str:
+    return (
+        s.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+
+
+# ---------------------------------------------------------------------------
+# Generic source → markdown / intermediate
+# ---------------------------------------------------------------------------
+
 def source_to_markdown(src: Path, source_format: str) -> str:
-    """
-    Convert source file to Markdown string.
-    Raises RuntimeError on failure.
-    """
+    """Non-PDF sources → Markdown string."""
     source_format = source_format.lower()
 
-    # Plain text / already markdown
     if source_format in ("markdown", "md", "txt"):
         return src.read_text(encoding="utf-8", errors="ignore")
 
-    # HTML via pandoc
     if source_format in ("html", "htm"):
         code, out, err = _run(
             ["pandoc", str(src), "-f", "html", "-t", "markdown", "--wrap=none"],
@@ -111,10 +313,8 @@ def source_to_markdown(src: Path, source_format: str) -> str:
         )
         if code == 0 and out.strip():
             return out
-        # fallback: raw read
         return src.read_text(encoding="utf-8", errors="ignore")
 
-    # DOCX / DOC via pandoc
     if source_format in ("docx", "doc"):
         code, out, err = _run(
             ["pandoc", str(src), "-f", "docx", "-t", "markdown", "--wrap=none"],
@@ -124,24 +324,24 @@ def source_to_markdown(src: Path, source_format: str) -> str:
             return out
         raise RuntimeError(f"pandoc docx→markdown failed: {err[:500]}")
 
-    # PDF → text via pdftotext, then treat as markdown
     if source_format == "pdf":
-        code, out, err = _run(
-            ["pdftotext", "-layout", "-enc", "UTF-8", str(src), "-"],
-            timeout=120,
-        )
-        if code == 0 and out.strip():
-            return out
-        # fallback: pandoc (requires pdflatex or similar, may fail)
-        code2, out2, err2 = _run(
-            ["pandoc", str(src), "-t", "markdown", "--wrap=none"],
-            timeout=120,
-        )
-        if code2 == 0 and out2.strip():
-            return out2
-        raise RuntimeError(f"PDF text extraction failed: {err or err2}"[:500])
+        content, kind = pdf_to_intermediate(src, target_format="markdown")
+        if kind == "html":
+            return _html_to_markdown(content)
+        return content
 
     raise RuntimeError(f"Unsupported source format: {source_format}")
+
+
+# ---------------------------------------------------------------------------
+# Markdown / intermediate → target
+# ---------------------------------------------------------------------------
+
+def _select_pdf_engine() -> Optional[str]:
+    for engine in ("lualatex", "xelatex", "pdflatex"):
+        if _which(engine):
+            return engine
+    return None
 
 
 def markdown_to_target(
@@ -149,37 +349,24 @@ def markdown_to_target(
     target_format: str,
     output_path: Path,
 ) -> Path:
-    """
-    Convert Markdown string to target format and write to output_path.
-    Returns the final output path.
-    """
     target_format = target_format.lower()
     if target_format not in PANDOC_TO:
         raise RuntimeError(f"Unsupported target format: {target_format}")
 
     pandoc_to, ext = PANDOC_TO[target_format]
-
-    # Ensure correct suffix
     if output_path.suffix.lower() != ext:
         output_path = output_path.with_suffix(ext)
 
-    # Fast path: markdown / plain text — write directly
     if target_format in ("markdown", "md"):
         output_path.write_text(markdown_content, encoding="utf-8")
         return output_path
 
     if target_format == "txt":
-        # Strip common markdown syntax for plain text
-        plain = markdown_content
-        output_path.write_text(plain, encoding="utf-8")
+        output_path.write_text(markdown_content, encoding="utf-8")
         return output_path
 
-    # Use pandoc for html / docx / pdf
     with tempfile.NamedTemporaryFile(
-        mode="w",
-        suffix=".md",
-        encoding="utf-8",
-        delete=False,
+        mode="w", suffix=".md", encoding="utf-8", delete=False
     ) as tmp:
         tmp.write(markdown_content)
         tmp_path = Path(tmp.name)
@@ -195,14 +382,17 @@ def markdown_to_target(
             "-o",
             str(output_path),
         ]
-        # PDF needs a pdf engine; try pdflatex / weasyprint / context, fallback to html if unavailable
+
+        if target_format == "html":
+            cmd += ["--standalone", "--metadata", "charset=utf-8"]
+
         if target_format == "pdf":
-            # Prefer pdflatex if present, else let pandoc choose
-            code_check, _, _ = _run(["which", "pdflatex"], timeout=5)
-            if code_check != 0:
-                # Fallback: produce HTML instead of failing hard, or try --pdf-engine=wkhtmltopdf etc.
-                # For robustness we convert to HTML and note limitation
-                logger.warning("pdflatex not found; PDF target will use HTML fallback content")
+            engine = _select_pdf_engine()
+            if engine:
+                cmd += [f"--pdf-engine={engine}"]
+            else:
+                # No LaTeX engine: fall back to standalone HTML rather than fail
+                logger.warning("No LaTeX PDF engine found; falling back to HTML")
                 output_path = output_path.with_suffix(".html")
                 cmd = [
                     "pandoc",
@@ -216,18 +406,46 @@ def markdown_to_target(
                     "--standalone",
                 ]
 
+        if target_format == "docx":
+            cmd += ["--resource-path=."]
+
         code, out, err = _run(cmd, timeout=180)
         if code != 0:
             raise RuntimeError(f"pandoc markdown→{target_format} failed: {err[:500]}")
         if not output_path.exists():
-            raise RuntimeError(f"pandoc did not produce output file: {output_path}")
+            raise RuntimeError(f"pandoc did not produce output: {output_path}")
         return output_path
     finally:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except Exception:
-            pass
+        tmp_path.unlink(missing_ok=True)
 
+
+def html_to_target(html_content: str, target_format: str, output_path: Path) -> Path:
+    """When intermediate is already HTML (PDF layout path), convert to target."""
+    target_format = target_format.lower()
+
+    if target_format == "html":
+        if output_path.suffix.lower() != ".html":
+            output_path = output_path.with_suffix(".html")
+        # Ensure basic HTML document wrapper if missing
+        content = html_content
+        if "<html" not in content.lower():
+            content = (
+                "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+                "<title>converted</title></head><body>\n"
+                + content
+                + "\n</body></html>"
+            )
+        output_path.write_text(content, encoding="utf-8")
+        return output_path
+
+    # HTML → other formats via pandoc
+    md = _html_to_markdown(html_content)
+    return markdown_to_target(md, target_format, output_path)
+
+
+# ---------------------------------------------------------------------------
+# Public entry
+# ---------------------------------------------------------------------------
 
 def convert_file(
     src_path: Path,
@@ -237,21 +455,28 @@ def convert_file(
     base_name: str,
 ) -> Tuple[Path, str]:
     """
-    Full conversion pipeline.
+    Full conversion with PDF layout preservation.
 
     Returns:
-        (result_path, markdown_preview)
+        (result_path, preview_text)
     """
     output_dir.mkdir(parents=True, exist_ok=True)
+    source_format = (source_format or "unknown").lower()
+    target_format = (target_format or "markdown").lower()
+    provisional = output_dir / f"{base_name}_converted"
 
-    # 1. Source → Markdown
+    if source_format == "pdf":
+        content, kind = pdf_to_intermediate(src_path, target_format)
+        preview = content[:8000] if content else ""
+
+        if kind == "html":
+            result_path = html_to_target(content, target_format, provisional)
+        else:
+            result_path = markdown_to_target(content, target_format, provisional)
+        return result_path, preview
+
+    # Non-PDF: classic pipeline
     md_content = source_to_markdown(src_path, source_format)
     preview = md_content[:8000] if md_content else ""
-
-    # 2. Markdown → Target
-    out_name = f"{base_name}_converted"
-    # provisional path; markdown_to_target may adjust suffix
-    provisional = output_dir / out_name
     result_path = markdown_to_target(md_content, target_format, provisional)
-
     return result_path, preview

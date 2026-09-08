@@ -10,5 +10,7 @@ pydantic-settings>=2.6.0
 python-dotenv>=1.0.1
 alembic>=1.14.0
 pypdf>=5.0.0
-# System tools required: pandoc, pdftotext, pdfinfo
-# Optional later: markitdown, docling, python-docx
+pdfplumber>=0.11.0
+# System tools: pandoc, pdftotext, pdfinfo, pdftohtml
+# PDF engine (optional): lualatex / xelatex / pdflatex
+# Optional later: markitdown, docling
