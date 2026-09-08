@@ -51,6 +51,10 @@ async def upload_file(
         target_format=target_format,
     )
 
+    msg = "上传成功，请支付后开始转换"
+    if record.is_scanned and record.quality_warning:
+        msg = record.quality_warning
+
     return ConvertCreateResponse(
         record_id=record.record_id,
         original_filename=record.original_filename,
@@ -58,6 +62,9 @@ async def upload_file(
         amount=record.amount,
         target_format=record.target_format,
         status=record.status.value,
+        is_scanned=bool(record.is_scanned),
+        quality_warning=record.quality_warning,
+        message=msg,
     )
 
 
@@ -95,6 +102,8 @@ def get_status(record_id: str, db: Session = Depends(get_db)):
         amount=record.amount,
         original_filename=record.original_filename,
         target_format=record.target_format,
+        is_scanned=bool(record.is_scanned),
+        quality_warning=record.quality_warning,
         markdown_preview=record.markdown_preview,
         result_filename=record.result_filename,
         error_message=record.error_message,
@@ -150,7 +159,7 @@ async def _run_conversion_task(record_id: str):
         base = Path(record.original_filename).stem
 
         # 在线程中执行阻塞的转换，避免阻塞事件循环
-        result_path, preview = await asyncio.to_thread(
+        result_path, preview, scanned, warning = await asyncio.to_thread(
             convert_file,
             src_file,
             record.source_format or "unknown",
@@ -165,6 +174,8 @@ async def _run_conversion_task(record_id: str):
             result_filename=result_path.name,
             result_relative_path=record.stored_path,
             markdown_preview=preview,
+            is_scanned=scanned,
+            quality_warning=warning,
         )
     except Exception as e:
         service.fail_conversion(db, record_id, str(e))

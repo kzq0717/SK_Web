@@ -68,6 +68,10 @@ async def save_upload_file(
     amount = round(page_count * settings.PRICE_PER_PAGE, 2)
     relative_path = f"{get_date_path()}/{record_id}"
 
+    from app.modules.convert.converter import detect_scan_and_warning
+
+    is_scanned, quality_warning = detect_scan_and_warning(dest, source_format)
+
     record = ConvertRecord(
         record_id=record_id,
         original_filename=safe_name,
@@ -77,6 +81,8 @@ async def save_upload_file(
         page_count=page_count,
         amount=amount,
         status=RecordStatus.PENDING,
+        is_scanned=is_scanned,
+        quality_warning=quality_warning,
     )
     db.add(record)
     db.commit()
@@ -113,6 +119,8 @@ def complete_conversion(
     result_filename: str,
     result_relative_path: str,
     markdown_preview: str,
+    is_scanned: bool = False,
+    quality_warning: Optional[str] = None,
 ) -> Optional[ConvertRecord]:
     record = db.query(ConvertRecord).filter(ConvertRecord.record_id == record_id).first()
     if not record:
@@ -121,6 +129,10 @@ def complete_conversion(
     record.result_filename = result_filename
     record.result_path = result_relative_path
     record.markdown_preview = markdown_preview[:8000] if markdown_preview else None
+    if is_scanned:
+        record.is_scanned = True
+    if quality_warning:
+        record.quality_warning = quality_warning
     record.finished_at = datetime.utcnow()
     db.commit()
     db.refresh(record)

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import String, Integer, Float, DateTime, Text, Enum as SAEnum
+from sqlalchemy import String, Integer, Float, DateTime, Text, Boolean, Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column
 import enum
 
@@ -34,6 +34,10 @@ class ConvertRecord(Base):
         SAEnum(RecordStatus), default=RecordStatus.PENDING, nullable=False, index=True
     )
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Scan / OCR
+    is_scanned: Mapped[bool] = mapped_column(Boolean, default=False)
+    quality_warning: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # result
     result_filename: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)

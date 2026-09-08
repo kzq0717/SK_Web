@@ -23,6 +23,7 @@ export default function ConvertPage() {
   const [progressText, setProgressText] = useState('')
   const [preview, setPreview] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
+  const [qualityWarning, setQualityWarning] = useState('')
   const [dragOver, setDragOver] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const pollRef = useRef<number | null>(null)
@@ -37,6 +38,7 @@ export default function ConvertPage() {
     setProgressText('')
     setPreview('')
     setErrorMsg('')
+    setQualityWarning('')
     if (pollRef.current) window.clearInterval(pollRef.current)
   }
 
@@ -67,14 +69,23 @@ export default function ConvertPage() {
       setRecordId(res.record_id)
       setPageCount(res.page_count)
       setAmount(res.amount)
+      if (res.is_scanned && res.quality_warning) {
+        setQualityWarning(res.quality_warning)
+        setProgressText('检测到扫描件，将使用 OCR…')
+      } else {
+        setProgressText('上传完成，等待支付确认…')
+      }
       setProgress(20)
-      setProgressText('上传完成，等待支付确认…')
 
       // 演示：直接调用模拟支付
       await pay(res.record_id)
       setStep('processing')
       setProgress(30)
-      setProgressText('支付成功，开始转换…')
+      setProgressText(
+        res.is_scanned
+          ? '支付成功，正在 OCR 识别扫描件…'
+          : '支付成功，开始转换…',
+      )
 
       // 轮询状态
       pollRef.current = window.setInterval(async () => {
@@ -82,12 +93,15 @@ export default function ConvertPage() {
           const st: StatusResult = await getStatus(res.record_id)
           if (st.status === 'processing') {
             setProgress((p) => Math.min(p + 8, 85))
-            setProgressText('正在转换中…')
+            setProgressText(
+              st.is_scanned ? '扫描件 OCR 识别中，请稍候…' : '正在转换中…',
+            )
           } else if (st.status === 'success') {
             if (pollRef.current) window.clearInterval(pollRef.current)
             setProgress(100)
             setProgressText('转换完成')
             setPreview(st.markdown_preview || '')
+            if (st.quality_warning) setQualityWarning(st.quality_warning)
             setStep('done')
           } else if (st.status === 'failed') {
             if (pollRef.current) window.clearInterval(pollRef.current)
@@ -207,6 +221,13 @@ export default function ConvertPage() {
             <div className="progress-fill" style={{ width: `${progress}%` }} />
           </div>
           <p className="progress-text">{progressText}</p>
+
+          {qualityWarning && (
+            <div className="scan-warning" role="alert">
+              <strong>扫描件提示</strong>
+              <p>{qualityWarning}</p>
+            </div>
+          )}
 
           {step === 'done' && (
             <>

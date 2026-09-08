@@ -90,6 +90,149 @@ def estimate_pages(file_path: Path, source_format: str, file_size: int) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Scanned PDF detection & OCR
+# ---------------------------------------------------------------------------
+
+SCAN_WARNING = (
+    "检测到该文件为扫描件（或文本层极少）。已启用 OCR 识别。"
+    "若原件不够清晰、存在倾斜、污渍或手写内容，转换结果可能无法完全准确，请人工校对。"
+)
+
+# chars per page below this → treat as scanned
+_SCAN_CHARS_PER_PAGE = 40
+
+
+def extract_embedded_text(file_path: Path, max_pages: int = 5) -> str:
+    """Extract existing text layer from first N pages."""
+    code, out, _ = _run(
+        ["pdftotext", "-f", "1", "-l", str(max_pages), "-enc", "UTF-8", str(file_path), "-"],
+        timeout=60,
+    )
+    if code == 0:
+        return out or ""
+    return ""
+
+
+def is_scanned_pdf(file_path: Path) -> bool:
+    """
+    Heuristic: if average extractable characters per page is very low,
+    treat as scanned / image-only PDF.
+    """
+    pages = get_pdf_page_count(file_path)
+    sample_pages = min(pages, 5)
+    text = extract_embedded_text(file_path, max_pages=sample_pages)
+    # Count non-whitespace
+    meaningful = len(re.sub(r"\s+", "", text))
+    avg = meaningful / max(sample_pages, 1)
+    logger.info("scan-detect pages=%s sample_chars=%s avg=%.1f", pages, meaningful, avg)
+    return avg < _SCAN_CHARS_PER_PAGE
+
+
+def _tesseract_lang() -> str:
+    """Prefer chi_sim+eng when both available."""
+    code, out, _ = _run(["tesseract", "--list-langs"], timeout=10)
+    langs = set()
+    if code == 0:
+        for line in out.splitlines():
+            line = line.strip()
+            if line and not line.startswith("List"):
+                langs.add(line)
+    if "chi_sim" in langs and "eng" in langs:
+        return "chi_sim+eng"
+    if "chi_sim" in langs:
+        return "chi_sim"
+    if "eng" in langs:
+        return "eng"
+    return "eng"
+
+
+def ocr_pdf_to_text(src: Path, max_pages: Optional[int] = None) -> Tuple[str, str]:
+    """
+    Render PDF pages to images and OCR with tesseract.
+    Returns (markdown_text, quality_note).
+    """
+    if not _which("pdftoppm") or not _which("tesseract"):
+        raise RuntimeError("OCR 依赖缺失：需要 pdftoppm 与 tesseract")
+
+    lang = _tesseract_lang()
+    pages = get_pdf_page_count(src)
+    limit = pages if max_pages is None else min(pages, max_pages)
+
+    chunks: list[str] = []
+    low_confidence_pages = 0
+
+    with tempfile.TemporaryDirectory(prefix="sk_ocr_") as tmp:
+        work = Path(tmp)
+        # Render at 200 DPI — balance quality vs speed
+        prefix = work / "page"
+        cmd = ["pdftoppm", "-png", "-r", "200", "-f", "1", "-l", str(limit), str(src), str(prefix)]
+        code, _, err = _run(cmd, timeout=max(120, limit * 20))
+        if code != 0:
+            raise RuntimeError(f"pdftoppm 渲染失败: {err[:300]}")
+
+        images = sorted(work.glob("page-*.png")) or sorted(work.glob("page*.png"))
+        if not images:
+            raise RuntimeError("未能渲染 PDF 页面图像，无法 OCR")
+
+        for idx, img in enumerate(images, start=1):
+            # tsv for rough confidence; also get plain text
+            out_base = work / f"ocr_{idx}"
+            code, _, err = _run(
+                ["tesseract", str(img), str(out_base), "-l", lang, "--psm", "3", "tsv"],
+                timeout=90,
+            )
+            text_code, _, _ = _run(
+                ["tesseract", str(img), str(out_base) + "_txt", "-l", lang, "--psm", "3"],
+                timeout=90,
+            )
+            txt_file = Path(str(out_base) + "_txt.txt")
+            page_text = ""
+            if txt_file.exists():
+                page_text = txt_file.read_text(encoding="utf-8", errors="ignore").strip()
+
+            # Rough confidence from tsv
+            tsv_file = Path(str(out_base) + ".tsv")
+            confs = []
+            if tsv_file.exists():
+                try:
+                    lines = tsv_file.read_text(encoding="utf-8", errors="ignore").splitlines()[1:]
+                    for line in lines:
+                        parts = line.split("\t")
+                        if len(parts) >= 11:
+                            try:
+                                c = float(parts[10])
+                                if c >= 0:
+                                    confs.append(c)
+                            except ValueError:
+                                pass
+                except Exception:
+                    pass
+            avg_conf = sum(confs) / len(confs) if confs else 0
+            if avg_conf and avg_conf < 60:
+                low_confidence_pages += 1
+
+            chunks.append(f"## Page {idx}\n\n{page_text}\n" if page_text else f"## Page {idx}\n\n*(本页未识别到文字)*\n")
+
+    full = "\n".join(chunks).strip()
+    note = SCAN_WARNING
+    if low_confidence_pages:
+        note += f" 其中约 {low_confidence_pages} 页 OCR 置信度较低，请重点核对。"
+    return full, note
+
+
+def detect_scan_and_warning(file_path: Path, source_format: str) -> Tuple[bool, Optional[str]]:
+    """Called on upload for early user warning."""
+    if source_format != "pdf":
+        return False, None
+    try:
+        if is_scanned_pdf(file_path):
+            return True, SCAN_WARNING
+    except Exception as e:
+        logger.warning("scan detect failed: %s", e)
+    return False, None
+
+
+# ---------------------------------------------------------------------------
 # PDF → structured intermediate (layout-preserving)
 # ---------------------------------------------------------------------------
 
@@ -231,15 +374,32 @@ def _html_to_markdown(html: str) -> str:
         tmp_path.unlink(missing_ok=True)
 
 
-def pdf_to_intermediate(src: Path, target_format: str) -> Tuple[str, str]:
+def pdf_to_intermediate(
+    src: Path,
+    target_format: str,
+    force_ocr: bool = False,
+) -> Tuple[str, str, bool, Optional[str]]:
     """
     Convert PDF to intermediate content.
 
     Returns:
-        (content, intermediate_kind) where intermediate_kind is 'html' or 'markdown'
-    Prefer HTML when target is html (max layout fidelity).
-    Otherwise produce Markdown enriched with tables.
+        (content, intermediate_kind, is_scanned, quality_warning)
+        intermediate_kind is 'html' or 'markdown'
     """
+    scanned = force_ocr or is_scanned_pdf(src)
+    warning: Optional[str] = SCAN_WARNING if scanned else None
+
+    # Scanned / image-only: OCR path
+    if scanned:
+        try:
+            ocr_text, ocr_note = ocr_pdf_to_text(src)
+            warning = ocr_note
+            if ocr_text.strip():
+                return ocr_text, "markdown", True, warning
+        except Exception as e:
+            logger.warning("OCR failed, fallback to normal extract: %s", e)
+            warning = SCAN_WARNING + f" OCR 过程出现问题（{e}），已尝试常规提取。"
+
     with tempfile.TemporaryDirectory(prefix="sk_pdf_") as tmp:
         work = Path(tmp)
         html_path = _pdf_to_html_pdftohtml(src, work)
@@ -247,42 +407,45 @@ def pdf_to_intermediate(src: Path, target_format: str) -> Tuple[str, str]:
 
         if html_path and html_path.exists():
             html_content = html_path.read_text(encoding="utf-8", errors="ignore")
-            # When target is HTML, return HTML directly for best layout
             if target_format == "html":
                 if tables_md:
-                    # Append tables section for data completeness
                     html_content += (
                         "\n<section id=\"extracted-tables\">\n"
                         "<h2>Extracted Tables</h2>\n"
                         f"<pre>{_escape_html(tables_md)}</pre>\n"
                         "</section>\n"
                     )
-                return html_content, "html"
+                return html_content, "html", scanned, warning
 
-            # Otherwise convert HTML → Markdown (keeps headings/lists better than plain text)
             md = _html_to_markdown(html_content)
             if tables_md:
                 md = md.rstrip() + "\n\n## Extracted Tables\n" + tables_md
             if md.strip():
-                return md, "markdown"
+                return md, "markdown", scanned, warning
 
-        # Fallback: layout text
         text = _pdf_to_text_layout(src)
         if tables_md:
             text = text.rstrip() + "\n\n## Extracted Tables\n" + tables_md
         if text.strip():
-            return text, "markdown"
+            return text, "markdown", scanned, warning
 
-        # Last resort: pandoc
         code, out, err = _run(
             ["pandoc", str(src), "-t", "markdown", "--wrap=none"],
             timeout=120,
         )
         if code == 0 and out.strip():
-            return out, "markdown"
+            return out, "markdown", scanned, warning
+
+        # If still empty and not yet OCR'd, try OCR as last resort
+        if not scanned:
+            try:
+                ocr_text, ocr_note = ocr_pdf_to_text(src)
+                return ocr_text, "markdown", True, ocr_note
+            except Exception as e:
+                logger.warning("last-resort OCR failed: %s", e)
 
         raise RuntimeError(
-            f"PDF extraction failed (pdftohtml/pdftotext/pandoc): {err[:400] if err else 'unknown'}"
+            f"PDF extraction failed (pdftohtml/pdftotext/pandoc/ocr): {err[:400] if err else 'unknown'}"
         )
 
 
@@ -325,7 +488,7 @@ def source_to_markdown(src: Path, source_format: str) -> str:
         raise RuntimeError(f"pandoc docx→markdown failed: {err[:500]}")
 
     if source_format == "pdf":
-        content, kind = pdf_to_intermediate(src, target_format="markdown")
+        content, kind, _, _ = pdf_to_intermediate(src, target_format="markdown")
         if kind == "html":
             return _html_to_markdown(content)
         return content
@@ -453,12 +616,12 @@ def convert_file(
     target_format: str,
     output_dir: Path,
     base_name: str,
-) -> Tuple[Path, str]:
+) -> Tuple[Path, str, bool, Optional[str]]:
     """
-    Full conversion with PDF layout preservation.
+    Full conversion with PDF layout preservation and OCR for scans.
 
     Returns:
-        (result_path, preview_text)
+        (result_path, preview_text, is_scanned, quality_warning)
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     source_format = (source_format or "unknown").lower()
@@ -466,17 +629,17 @@ def convert_file(
     provisional = output_dir / f"{base_name}_converted"
 
     if source_format == "pdf":
-        content, kind = pdf_to_intermediate(src_path, target_format)
+        content, kind, scanned, warning = pdf_to_intermediate(src_path, target_format)
         preview = content[:8000] if content else ""
 
         if kind == "html":
             result_path = html_to_target(content, target_format, provisional)
         else:
             result_path = markdown_to_target(content, target_format, provisional)
-        return result_path, preview
+        return result_path, preview, scanned, warning
 
     # Non-PDF: classic pipeline
     md_content = source_to_markdown(src_path, source_format)
     preview = md_content[:8000] if md_content else ""
     result_path = markdown_to_target(md_content, target_format, provisional)
-    return result_path, preview
+    return result_path, preview, False, None

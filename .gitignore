@@ -47,3 +47,4 @@ Thumbs.db
 *.tmp
 .coverage
 htmlcov/
+apps/api/*.png

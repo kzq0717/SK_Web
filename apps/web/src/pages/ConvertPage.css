@@ -282,3 +282,20 @@
 .error-box p {
   margin-bottom: 0.8rem;
 }
+
+.scan-warning {
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  background: rgba(234, 179, 8, 0.1);
+  color: #fde68a;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.scan-warning strong {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: #fbbf24;
+}

@@ -2,7 +2,7 @@ import axios from 'axios'
 
 const client = axios.create({
   baseURL: '/api',
-  timeout: 60000,
+  timeout: 300000, // OCR for multi-page scans may take longer
 })
 
 export interface UploadResult {
@@ -12,6 +12,8 @@ export interface UploadResult {
   amount: number
   target_format: string
   status: string
+  is_scanned?: boolean
+  quality_warning?: string | null
   message: string
 }
 
@@ -22,6 +24,8 @@ export interface StatusResult {
   amount: number
   original_filename: string
   target_format: string
+  is_scanned?: boolean
+  quality_warning?: string | null
   markdown_preview?: string
   result_filename?: string
   error_message?: string

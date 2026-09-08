@@ -10,6 +10,8 @@ class ConvertCreateResponse(BaseModel):
     amount: float
     target_format: str
     status: str
+    is_scanned: bool = False
+    quality_warning: Optional[str] = None
     message: str = "上传成功，请支付后开始转换"
 
 
@@ -31,6 +33,8 @@ class ConvertStatusResponse(BaseModel):
     amount: float
     original_filename: str
     target_format: str
+    is_scanned: bool = False
+    quality_warning: Optional[str] = None
     markdown_preview: Optional[str] = None
     result_filename: Optional[str] = None
     error_message: Optional[str] = None
