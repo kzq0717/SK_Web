@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     # Price
     PRICE_PER_PAGE: float = 1.0  # CNY
 
+    # Translation
+    # TRANSLATE_PROVIDER: auto | google | mymemory
+    # auto → use Google when GOOGLE_TRANSLATE_API_KEY is set, else MyMemory
+    TRANSLATE_PROVIDER: str = "auto"
+    GOOGLE_TRANSLATE_API_KEY: str = ""
+
     # CORS
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 

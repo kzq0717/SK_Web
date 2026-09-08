@@ -97,9 +97,22 @@ API 文档：http://localhost:8000/docs
 
 生产环境建议将转换任务迁移至 Celery / ARQ，并接入真实支付回调。
 
+## 翻译模块
+
+- 路由前缀：`/api/translate`
+- 版式保留：HTML 文本节点翻译后回写 DOCX/HTML/MD/PDF
+- 引擎配置（`apps/api/.env`）：
+
+```bash
+TRANSLATE_PROVIDER=auto          # auto | google | mymemory
+GOOGLE_TRANSLATE_API_KEY=你的密钥  # Google Cloud Translation API v2
+```
+
+- `auto`：配置了 `GOOGLE_TRANSLATE_API_KEY` 时优先使用 Google，失败时回退 MyMemory  
+- 申请密钥：Google Cloud Console → 启用 Cloud Translation API → 创建 API Key  
+
 ## 后续扩展
 
-- 翻译模块：`apps/api/app/modules/translate`
 - 用户体系与鉴权
 - 真实支付（微信/支付宝）
 - 任务队列与监控
