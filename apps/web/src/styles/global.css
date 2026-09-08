@@ -1,0 +1,44 @@
+:root {
+  --bg: #0a0e17;
+  --bg-card: rgba(16, 24, 40, 0.75);
+  --border: rgba(0, 240, 255, 0.18);
+  --neon: #00f0ff;
+  --neon-soft: rgba(0, 240, 255, 0.35);
+  --purple: #a855f7;
+  --text: #e2e8f0;
+  --text-dim: #94a3b8;
+  --success: #22c55e;
+  --danger: #ef4444;
+  --radius: 16px;
+  --font-display: 'Orbitron', sans-serif;
+  --font-body: 'Noto Sans SC', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+}
+
+body {
+  background-image:
+    linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: var(--font-body);
+}

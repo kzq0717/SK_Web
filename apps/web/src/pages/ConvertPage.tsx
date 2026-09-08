@@ -1,0 +1,240 @@
+import { useCallback, useRef, useState } from 'react'
+import { uploadFile, pay, getStatus, getDownloadUrl, StatusResult } from '../api/convert'
+import './ConvertPage.css'
+
+const FORMATS = [
+  { value: 'markdown', label: 'Markdown' },
+  { value: 'pdf', label: 'PDF' },
+  { value: 'docx', label: 'Word (DOCX)' },
+  { value: 'html', label: 'HTML' },
+  { value: 'txt', label: '纯文本 TXT' },
+]
+
+type Step = 'upload' | 'config' | 'paying' | 'processing' | 'done' | 'error'
+
+export default function ConvertPage() {
+  const [file, setFile] = useState<File | null>(null)
+  const [targetFormat, setTargetFormat] = useState('markdown')
+  const [recordId, setRecordId] = useState<string | null>(null)
+  const [pageCount, setPageCount] = useState(0)
+  const [amount, setAmount] = useState(0)
+  const [step, setStep] = useState<Step>('upload')
+  const [progress, setProgress] = useState(0)
+  const [progressText, setProgressText] = useState('')
+  const [preview, setPreview] = useState('')
+  const [errorMsg, setErrorMsg] = useState('')
+  const [dragOver, setDragOver] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const pollRef = useRef<number | null>(null)
+
+  const reset = () => {
+    setFile(null)
+    setRecordId(null)
+    setPageCount(0)
+    setAmount(0)
+    setStep('upload')
+    setProgress(0)
+    setProgressText('')
+    setPreview('')
+    setErrorMsg('')
+    if (pollRef.current) window.clearInterval(pollRef.current)
+  }
+
+  const onFile = (f: File | null) => {
+    if (!f) return
+    setFile(f)
+    setStep('config')
+    // 本地先估算，真正页数以上传接口返回为准
+    const est = Math.max(1, Math.ceil(f.size / 40000))
+    setPageCount(est)
+    setAmount(est)
+  }
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    setDragOver(false)
+    const f = e.dataTransfer.files?.[0]
+    if (f) onFile(f)
+  }, [])
+
+  const startUploadAndPay = async () => {
+    if (!file) return
+    setStep('paying')
+    setProgress(5)
+    setProgressText('正在上传文件…')
+    try {
+      const res = await uploadFile(file, targetFormat)
+      setRecordId(res.record_id)
+      setPageCount(res.page_count)
+      setAmount(res.amount)
+      setProgress(20)
+      setProgressText('上传完成，等待支付确认…')
+
+      // 演示：直接调用模拟支付
+      await pay(res.record_id)
+      setStep('processing')
+      setProgress(30)
+      setProgressText('支付成功，开始转换…')
+
+      // 轮询状态
+      pollRef.current = window.setInterval(async () => {
+        try {
+          const st: StatusResult = await getStatus(res.record_id)
+          if (st.status === 'processing') {
+            setProgress((p) => Math.min(p + 8, 85))
+            setProgressText('正在转换中…')
+          } else if (st.status === 'success') {
+            if (pollRef.current) window.clearInterval(pollRef.current)
+            setProgress(100)
+            setProgressText('转换完成')
+            setPreview(st.markdown_preview || '')
+            setStep('done')
+          } else if (st.status === 'failed') {
+            if (pollRef.current) window.clearInterval(pollRef.current)
+            setErrorMsg(st.error_message || '转换失败')
+            setStep('error')
+          }
+        } catch {
+          // ignore transient
+        }
+      }, 900)
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.detail || err.message || '请求失败')
+      setStep('error')
+    }
+  }
+
+  return (
+    <div className="convert-page">
+      <section className="hero">
+        <h1>智能文件格式转换</h1>
+        <p>上传 → 识别页数 → 支付 → 转换 → 下载 · 1 元 / 页</p>
+      </section>
+
+      {/* Upload */}
+      {step === 'upload' && (
+        <section className="card">
+          <div className="card-header">
+            <h2>① 上传文件</h2>
+            <span className="badge">PDF / DOCX / MD / TXT / HTML</span>
+          </div>
+          <div
+            className={`upload-zone ${dragOver ? 'dragover' : ''}`}
+            onClick={() => inputRef.current?.click()}
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={handleDrop}
+          >
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".pdf,.docx,.doc,.md,.markdown,.txt,.html,.htm"
+              hidden
+              onChange={(e) => onFile(e.target.files?.[0] || null)}
+            />
+            <div className="upload-icon">⬆</div>
+            <p>拖拽文件至此处，或 <span className="link">点击选择</span></p>
+            <p className="hint">单文件最大 50MB</p>
+          </div>
+        </section>
+      )}
+
+      {/* Config */}
+      {(step === 'config' || step === 'paying') && file && (
+        <section className="card">
+          <div className="card-header">
+            <h2>② 确认并支付</h2>
+          </div>
+          <div className="file-row">
+            <div>
+              <div className="fname">{file.name}</div>
+              <div className="fsize">{(file.size / 1024).toFixed(1)} KB</div>
+            </div>
+            <button className="btn-ghost" onClick={reset} disabled={step === 'paying'}>
+              重新选择
+            </button>
+          </div>
+
+          <div className="format-grid">
+            {FORMATS.map((f) => (
+              <label key={f.value} className="format-opt">
+                <input
+                  type="radio"
+                  name="fmt"
+                  value={f.value}
+                  checked={targetFormat === f.value}
+                  onChange={() => setTargetFormat(f.value)}
+                  disabled={step === 'paying'}
+                />
+                <span>{f.label}</span>
+              </label>
+            ))}
+          </div>
+
+          <div className="stats">
+            <div className="stat">
+              <span>识别页数</span>
+              <strong>{pageCount}</strong>
+            </div>
+            <div className="stat">
+              <span>单价</span>
+              <strong>¥1 / 页</strong>
+            </div>
+            <div className="stat highlight">
+              <span>应付金额</span>
+              <strong>¥{amount}</strong>
+            </div>
+          </div>
+
+          <button
+            className="btn-primary"
+            onClick={startUploadAndPay}
+            disabled={step === 'paying'}
+          >
+            {step === 'paying' ? '处理中…' : '支付并开始转换'}
+          </button>
+        </section>
+      )}
+
+      {/* Progress / Result */}
+      {(step === 'processing' || step === 'done' || step === 'error') && (
+        <section className="card">
+          <div className="card-header">
+            <h2>③ 转换进度</h2>
+            {recordId && <span className="badge">Record: {recordId}</span>}
+          </div>
+          <div className="progress-bar">
+            <div className="progress-fill" style={{ width: `${progress}%` }} />
+          </div>
+          <p className="progress-text">{progressText}</p>
+
+          {step === 'done' && (
+            <>
+              {preview && (
+                <div className="preview">
+                  <h3>预览</h3>
+                  <pre>{preview}</pre>
+                </div>
+              )}
+              <div className="actions">
+                <a className="btn-primary" href={getDownloadUrl(recordId!)} download>
+                  下载转换后文件
+                </a>
+                <button className="btn-ghost" onClick={reset}>
+                  继续转换
+                </button>
+              </div>
+            </>
+          )}
+
+          {step === 'error' && (
+            <div className="error-box">
+              <p>{errorMsg}</p>
+              <button className="btn-ghost" onClick={reset}>重试</button>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}

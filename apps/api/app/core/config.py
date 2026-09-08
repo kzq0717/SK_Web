@@ -1,0 +1,39 @@
+from functools import lru_cache
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    APP_NAME: str = "SK Platform"
+    APP_VERSION: str = "0.1.0"
+    DEBUG: bool = True
+    API_PREFIX: str = "/api"
+
+    # Database
+    MYSQL_HOST: str = "127.0.0.1"
+    MYSQL_PORT: int = 3306
+    MYSQL_USER: str = "sk"
+    MYSQL_PASSWORD: str = "sk_password"
+    MYSQL_DB: str = "sk_platform"
+
+    # File storage root (absolute or relative to cwd)
+    STORAGE_ROOT: str = "./storage"
+
+    # Price
+    PRICE_PER_PAGE: float = 1.0  # CNY
+
+    # CORS
+    CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    @property
+    def DATABASE_URL(self) -> str:
+        return (
+            f"mysql+pymysql://{self.MYSQL_USER}:{self.MYSQL_PASSWORD}"
+            f"@{self.MYSQL_HOST}:{self.MYSQL_PORT}/{self.MYSQL_DB}?charset=utf8mb4"
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
