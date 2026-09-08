@@ -6,6 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.db.session import engine, Base
 from app.modules.convert.router import router as convert_router
+from app.modules.translate.router import router as translate_router
+from app.modules.convert import models as convert_models  # noqa: F401
+from app.modules.translate import models as translate_models  # noqa: F401
 
 settings = get_settings()
 
@@ -32,6 +35,7 @@ app.add_middleware(
 )
 
 app.include_router(convert_router, prefix=settings.API_PREFIX)
+app.include_router(translate_router, prefix=settings.API_PREFIX)
 
 
 @app.get("/health")

@@ -19,7 +19,9 @@ export default function Layout({ children }: { children: ReactNode }) {
           <Link to="/convert" className={loc.pathname.startsWith('/convert') ? 'active' : ''}>
             文件转换
           </Link>
-          <span className="nav-disabled">翻译（即将上线）</span>
+          <Link to="/translate" className={loc.pathname.startsWith('/translate') ? 'active' : ''}>
+            文档翻译
+          </Link>
         </nav>
         <div className="header-status">
           <span className="status-dot" />
