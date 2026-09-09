@@ -43,6 +43,7 @@ def _run(cmd: list[str], timeout: int = 180) -> Tuple[int, str, str]:
             text=True,
             timeout=timeout,
             check=False,
+            shell=False,
         )
         return proc.returncode, proc.stdout or "", proc.stderr or ""
     except subprocess.TimeoutExpired:
@@ -53,6 +54,97 @@ def _run(cmd: list[str], timeout: int = 180) -> Tuple[int, str, str]:
 
 def _which(name: str) -> Optional[str]:
     return shutil.which(name)
+
+
+def _resolve_pandoc() -> Optional[str]:
+    """
+    Locate pandoc binary.
+    Order: PANDOC_PATH config → PATH → common Windows install locations.
+    """
+    try:
+        from app.core.config import get_settings
+
+        configured = (get_settings().PANDOC_PATH or "").strip().strip('"')
+        if configured:
+            p = Path(configured)
+            if p.is_file():
+                return str(p)
+    except Exception:
+        pass
+
+    found = _which("pandoc")
+    if found:
+        return found
+
+    # Common Windows install paths
+    candidates = [
+        Path(r"C:\Program Files\Pandoc\pandoc.exe"),
+        Path(r"C:\Program Files (x86)\Pandoc\pandoc.exe"),
+    ]
+    home = Path.home()
+    candidates.append(home / "AppData" / "Local" / "Pandoc" / "pandoc.exe")
+
+    for c in candidates:
+        if c.is_file():
+            return str(c)
+    return None
+
+
+def _pandoc_missing_message() -> str:
+    return (
+        "未找到 pandoc，无法完成 DOCX/HTML/PDF 等格式转换。"
+        "请安装 Pandoc（https://pandoc.org/installing.html），"
+        "并将其加入系统 PATH，或在 .env 中设置 PANDOC_PATH="
+        r"C:\Program Files\Pandoc\pandoc.exe"
+        " 后重启后端。"
+    )
+
+
+def _markdown_to_docx_fallback(markdown_content: str, output_path: Path) -> Path:
+    """
+    Fallback when pandoc is unavailable: build a simple DOCX via python-docx.
+    Layout is plain paragraphs (not full Markdown fidelity).
+    """
+    try:
+        from docx import Document
+    except ImportError as e:
+        raise RuntimeError(
+            _pandoc_missing_message()
+            + " 另：未安装 python-docx，无法使用备用 DOCX 导出。可执行: pip install python-docx"
+        ) from e
+
+    if output_path.suffix.lower() != ".docx":
+        output_path = output_path.with_suffix(".docx")
+
+    doc = Document()
+    # Strip simple markdown markers for readability
+    text = markdown_content.replace("\r\n", "\n")
+    for block in re.split(r"\n\s*\n", text):
+        line = block.strip()
+        if not line:
+            continue
+        # Headings
+        m = re.match(r"^(#{1,6})\s+(.*)$", line, re.DOTALL)
+        if m:
+            level = min(len(m.group(1)), 4)
+            plain = re.sub(r"[*_`]+", "", m.group(2)).strip()
+            doc.add_heading(plain, level=level)
+            continue
+        plain = re.sub(r"[*_`]+", "", line)
+        for ln in plain.split("\n"):
+            ln = ln.strip()
+            if not ln:
+                continue
+            # list item
+            lm = re.match(r"^[-*+]\s+(.*)$", ln) or re.match(r"^\d+\.\s+(.*)$", ln)
+            if lm:
+                doc.add_paragraph(lm.group(1), style="List Bullet")
+            else:
+                doc.add_paragraph(ln)
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(output_path))
+    return output_path
 
 
 # ---------------------------------------------------------------------------
@@ -528,6 +620,19 @@ def markdown_to_target(
         output_path.write_text(markdown_content, encoding="utf-8")
         return output_path
 
+    pandoc_bin = _resolve_pandoc()
+
+    # DOCX fallback without pandoc
+    if not pandoc_bin and target_format == "docx":
+        logger.warning("pandoc not found; using python-docx fallback for DOCX")
+        return _markdown_to_docx_fallback(markdown_content, output_path)
+
+    if not pandoc_bin:
+        raise RuntimeError(_pandoc_missing_message())
+
+    # Ensure parent dir exists (Windows)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".md", encoding="utf-8", delete=False
     ) as tmp:
@@ -536,7 +641,7 @@ def markdown_to_target(
 
     try:
         cmd = [
-            "pandoc",
+            pandoc_bin,
             str(tmp_path),
             "-f",
             "markdown",
@@ -554,11 +659,10 @@ def markdown_to_target(
             if engine:
                 cmd += [f"--pdf-engine={engine}"]
             else:
-                # No LaTeX engine: fall back to standalone HTML rather than fail
                 logger.warning("No LaTeX PDF engine found; falling back to HTML")
                 output_path = output_path.with_suffix(".html")
                 cmd = [
-                    "pandoc",
+                    pandoc_bin,
                     str(tmp_path),
                     "-f",
                     "markdown",
@@ -574,12 +678,28 @@ def markdown_to_target(
 
         code, out, err = _run(cmd, timeout=180)
         if code != 0:
-            raise RuntimeError(f"pandoc markdown→{target_format} failed: {err[:500]}")
+            err_text = (err or out or "").strip()
+            # Common Windows: pandoc missing → FileNotFoundError text
+            if "WinError 2" in err_text or "找不到" in err_text or "not found" in err_text.lower():
+                if target_format == "docx":
+                    logger.warning("pandoc invoke failed (%s); docx fallback", err_text[:200])
+                    return _markdown_to_docx_fallback(markdown_content, output_path)
+                raise RuntimeError(_pandoc_missing_message() + f" 原始错误: {err_text[:300]}")
+            # pandoc exists but conversion failed → try docx fallback
+            if target_format == "docx":
+                logger.warning("pandoc markdown→docx failed (%s); fallback", err_text[:200])
+                return _markdown_to_docx_fallback(markdown_content, output_path)
+            raise RuntimeError(f"pandoc markdown→{target_format} failed: {err_text[:500]}")
         if not output_path.exists():
+            if target_format == "docx":
+                return _markdown_to_docx_fallback(markdown_content, output_path)
             raise RuntimeError(f"pandoc did not produce output: {output_path}")
         return output_path
     finally:
-        tmp_path.unlink(missing_ok=True)
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except Exception:
+            pass
 
 
 def html_to_target(html_content: str, target_format: str, output_path: Path) -> Path:

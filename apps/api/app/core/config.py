@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     # File storage root (absolute or relative to cwd)
     STORAGE_ROOT: str = "./storage"
 
+    # Optional absolute path to pandoc.exe (Windows 上若未加入 PATH 可在此指定)
+    # 例: C:\Program Files\Pandoc\pandoc.exe
+    PANDOC_PATH: str = ""
+
     # Price
     PRICE_PER_PAGE: float = 1.0  # CNY
 
