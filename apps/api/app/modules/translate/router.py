@@ -103,6 +103,8 @@ async def mock_pay(payload: TranslatePayRequest, db: Session = Depends(get_db)):
 
 @router.get("/status/{record_id}", response_model=TranslateStatusResponse)
 def get_status(record_id: str, db: Session = Depends(get_db)):
+    from app.core.progress import progress_get
+
     record = service.get_record(db, record_id)
     if not record:
         raise HTTPException(status_code=404, detail="记录不存在")
@@ -119,6 +121,7 @@ def get_status(record_id: str, db: Session = Depends(get_db)):
         preview_text=record.preview_text,
         result_filename=record.result_filename,
         error_message=record.error_message,
+        progress_logs=progress_get(record_id),
         created_at=record.created_at,
         paid_at=record.paid_at,
         finished_at=record.finished_at,
@@ -145,8 +148,11 @@ def download_result(record_id: str, db: Session = Depends(get_db)):
 async def _run_translate_task(record_id: str):
     from app.db.session import SessionLocal
     from app.modules.translate.layout import translate_file_preserve_layout
+    from app.core.progress import progress_clear, progress_log
 
     db = SessionLocal()
+    progress_clear(record_id)
+    progress_log(record_id, "翻译任务已启动")
     try:
         service.mark_processing(db, record_id)
         await asyncio.sleep(0.3)
@@ -161,6 +167,10 @@ async def _run_translate_task(record_id: str):
             raise FileNotFoundError(f"源文件不存在: {src_file}")
 
         base = Path(record.original_filename).stem
+        progress_log(
+            record_id,
+            f"源文件 {record.original_filename} · {record.source_lang} → {record.target_lang} · 输出 {record.target_format}",
+        )
 
         result_path, preview = await asyncio.to_thread(
             translate_file_preserve_layout,
@@ -171,8 +181,10 @@ async def _run_translate_task(record_id: str):
             record.target_format,
             src_dir,
             base,
+            record_id,
         )
 
+        progress_log(record_id, "翻译成功，可下载结果")
         service.complete_translation(
             db=db,
             record_id=record_id,
@@ -181,6 +193,7 @@ async def _run_translate_task(record_id: str):
             preview_text=preview,
         )
     except Exception as e:
+        progress_log(record_id, f"翻译失败：{e}")
         service.fail_translation(db, record_id, str(e))
     finally:
         db.close()

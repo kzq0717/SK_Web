@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
 import { uploadFile, pay, getStatus, getDownloadUrl, StatusResult } from '../api/convert'
+import TechLog from '../components/TechLog'
 import './ConvertPage.css'
+import '../components/TechLog.css'
 
 const FORMATS = [
   { value: 'markdown', label: 'Markdown' },
@@ -25,6 +27,8 @@ export default function ConvertPage() {
   const [errorMsg, setErrorMsg] = useState('')
   const [qualityWarning, setQualityWarning] = useState('')
   const [dragOver, setDragOver] = useState(false)
+  const [logs, setLogs] = useState<string[]>([])
+  const [showModal, setShowModal] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const pollRef = useRef<number | null>(null)
 
@@ -39,6 +43,8 @@ export default function ConvertPage() {
     setPreview('')
     setErrorMsg('')
     setQualityWarning('')
+    setLogs([])
+    setShowModal(false)
     if (pollRef.current) window.clearInterval(pollRef.current)
   }
 
@@ -79,9 +85,10 @@ export default function ConvertPage() {
       }
       setProgress(20)
 
-      // 支付开关关闭时，后端 /pay 会跳过扣费并直接开始转换
       await pay(res.record_id)
       setStep('processing')
+      setShowModal(true)
+      setLogs((prev) => [...prev, '[local] 已提交转换任务，等待引擎回报…'])
       setProgress(30)
       setProgressText(
         res.is_scanned
@@ -91,31 +98,36 @@ export default function ConvertPage() {
             : '支付成功，开始转换…',
       )
 
-      // 轮询状态
       pollRef.current = window.setInterval(async () => {
         try {
           const st: StatusResult = await getStatus(res.record_id)
+          if (st.progress_logs?.length) {
+            setLogs(st.progress_logs)
+          }
           if (st.status === 'processing') {
-            setProgress((p) => Math.min(p + 8, 85))
-            setProgressText(
-              st.is_scanned ? '扫描件 OCR 识别中，请稍候…' : '正在转换中…',
-            )
+            setProgress((p) => Math.min(p + 6, 88))
+            const last = st.progress_logs?.[st.progress_logs.length - 1]
+            setProgressText(last || (st.is_scanned ? '扫描件 OCR 识别中…' : '管线转换中…'))
           } else if (st.status === 'success') {
             if (pollRef.current) window.clearInterval(pollRef.current)
             setProgress(100)
             setProgressText('转换完成')
             setPreview(st.markdown_preview || '')
             if (st.quality_warning) setQualityWarning(st.quality_warning)
+            if (st.progress_logs?.length) setLogs(st.progress_logs)
             setStep('done')
+            setTimeout(() => setShowModal(false), 600)
           } else if (st.status === 'failed') {
             if (pollRef.current) window.clearInterval(pollRef.current)
             setErrorMsg(st.error_message || '转换失败')
+            if (st.progress_logs?.length) setLogs(st.progress_logs)
             setStep('error')
+            setShowModal(false)
           }
         } catch {
           // ignore transient
         }
-      }, 900)
+      }, 700)
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.detail || err.message || '请求失败')
       setStep('error')
@@ -225,6 +237,7 @@ export default function ConvertPage() {
             <div className="progress-fill" style={{ width: `${progress}%` }} />
           </div>
           <p className="progress-text">{progressText}</p>
+          <TechLog lines={logs} title="CONVERT PIPELINE" />
 
           {qualityWarning && (
             <div className="scan-warning" role="alert">
@@ -255,10 +268,25 @@ export default function ConvertPage() {
           {step === 'error' && (
             <div className="error-box">
               <p>{errorMsg}</p>
+              <TechLog lines={logs} title="ERROR TRACE" />
               <button className="btn-ghost" onClick={reset}>重试</button>
             </div>
           )}
         </section>
+      )}
+
+      {showModal && (
+        <div className="convert-modal-mask">
+          <div className="convert-modal">
+            <h3>◈ 实时转换中</h3>
+            <p className="modal-sub">管线 intermediate · 请稍候，日志同步刷新</p>
+            <div className="progress-bar">
+              <div className="progress-fill" style={{ width: `${progress}%` }} />
+            </div>
+            <p className="progress-text">{progressText}</p>
+            <TechLog lines={logs} title="LIVE STREAM" />
+          </div>
+        </div>
       )}
     </div>
   )

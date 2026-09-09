@@ -6,7 +6,9 @@ import {
   getTranslateDownloadUrl,
   TranslateStatusResult,
 } from '../api/translate'
+import TechLog from '../components/TechLog'
 import './ConvertPage.css'
+import '../components/TechLog.css'
 
 const FORMATS = [
   { value: 'docx', label: 'Word (DOCX)' },
@@ -44,6 +46,7 @@ export default function TranslatePage() {
   const [preview, setPreview] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [dragOver, setDragOver] = useState(false)
+  const [logs, setLogs] = useState<string[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
   const pollRef = useRef<number | null>(null)
 
@@ -57,6 +60,7 @@ export default function TranslatePage() {
     setProgressText('')
     setPreview('')
     setErrorMsg('')
+    setLogs([])
     if (pollRef.current) window.clearInterval(pollRef.current)
   }
 
@@ -97,23 +101,28 @@ export default function TranslatePage() {
       await payTranslate(res.record_id)
       setStep('processing')
       setProgress(30)
-      setProgressText('支付成功，正在翻译（保留版式）…')
+      setLogs(['[local] 翻译任务已提交…'])
+      setProgressText('正在翻译…')
 
       pollRef.current = window.setInterval(async () => {
         try {
           const st: TranslateStatusResult = await getTranslateStatus(res.record_id)
+          if (st.progress_logs?.length) setLogs(st.progress_logs)
           if (st.status === 'processing') {
-            setProgress((p) => Math.min(p + 6, 88))
-            setProgressText('版式解析与分段翻译中…')
+            setProgress((p) => Math.min(p + 4, 90))
+            const last = st.progress_logs?.[st.progress_logs.length - 1]
+            setProgressText(last || '版式解析与分段翻译中…')
           } else if (st.status === 'success') {
             if (pollRef.current) window.clearInterval(pollRef.current)
             setProgress(100)
             setProgressText('翻译完成')
             setPreview(st.preview_text || '')
+            if (st.progress_logs?.length) setLogs(st.progress_logs)
             setStep('done')
           } else if (st.status === 'failed') {
             if (pollRef.current) window.clearInterval(pollRef.current)
             setErrorMsg(st.error_message || '翻译失败')
+            if (st.progress_logs?.length) setLogs(st.progress_logs)
             setStep('error')
           }
         } catch {
@@ -260,6 +269,7 @@ export default function TranslatePage() {
             <div className="progress-fill" style={{ width: `${progress}%` }} />
           </div>
           <p className="progress-text">{progressText}</p>
+          <TechLog lines={logs} title="TRANSLATE PIPELINE" />
 
           {step === 'done' && (
             <>
@@ -283,6 +293,7 @@ export default function TranslatePage() {
           {step === 'error' && (
             <div className="error-box">
               <p>{errorMsg}</p>
+              <TechLog lines={logs} title="ERROR TRACE" />
               <button className="btn-ghost" onClick={reset}>
                 重试
               </button>

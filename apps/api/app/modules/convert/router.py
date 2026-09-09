@@ -113,6 +113,8 @@ async def mock_pay(payload: PayRequest, db: Session = Depends(get_db)):
 
 @router.get("/status/{record_id}", response_model=ConvertStatusResponse)
 def get_status(record_id: str, db: Session = Depends(get_db)):
+    from app.core.progress import progress_get
+
     record = service.get_record(db, record_id)
     if not record:
         raise HTTPException(status_code=404, detail="记录不存在")
@@ -129,6 +131,7 @@ def get_status(record_id: str, db: Session = Depends(get_db)):
         markdown_preview=record.markdown_preview,
         result_filename=record.result_filename,
         error_message=record.error_message,
+        progress_logs=progress_get(record_id),
         created_at=record.created_at,
         paid_at=record.paid_at,
         finished_at=record.finished_at,
@@ -162,8 +165,11 @@ async def _run_conversion_task(record_id: str):
     """
     from app.db.session import SessionLocal
     from app.modules.convert.converter import convert_file
+    from app.core.progress import progress_clear, progress_log
 
     db = SessionLocal()
+    progress_clear(record_id)
+    progress_log(record_id, "转换任务已启动 · 初始化引擎")
     logger.info("conversion task start record_id=%s", record_id)
     try:
         service.mark_processing(db, record_id)
@@ -180,12 +186,14 @@ async def _run_conversion_task(record_id: str):
             raise FileNotFoundError(f"源文件不存在: {src_file}")
 
         base = Path(record.original_filename).stem
-        logger.info(
-            "converting file=%s source=%s target=%s",
-            src_file.name,
-            record.source_format,
-            record.target_format,
+        progress_log(
+            record_id,
+            f"读取源文件 {record.original_filename} → 目标 {record.target_format}",
         )
+        if record.source_format == "pdf":
+            progress_log(record_id, "PDF 管线：文本抽取 / 样式还原 / 内嵌图…")
+        else:
+            progress_log(record_id, "通用管线：中间格式解析中…")
 
         result_path, preview, scanned, warning = await asyncio.to_thread(
             convert_file,
@@ -195,13 +203,14 @@ async def _run_conversion_task(record_id: str):
             src_dir,
             base,
         )
-        logger.info(
-            "conversion done record_id=%s result=%s size=%s scanned=%s",
+        progress_log(
             record_id,
-            result_path.name,
-            result_path.stat().st_size if result_path.exists() else 0,
-            scanned,
+            f"转换完成 · 输出 {result_path.name} · {result_path.stat().st_size if result_path.exists() else 0} bytes",
         )
+        if scanned:
+            progress_log(record_id, "检测到扫描件路径 / OCR 已处理")
+        if warning:
+            progress_log(record_id, f"提示：{warning[:120]}")
 
         service.complete_conversion(
             db=db,
@@ -212,8 +221,10 @@ async def _run_conversion_task(record_id: str):
             is_scanned=scanned,
             quality_warning=warning,
         )
+        progress_log(record_id, "任务结束 · 可下载结果")
     except Exception as e:
         logger.exception("conversion failed record_id=%s error=%s", record_id, e)
+        progress_log(record_id, f"转换失败：{e}")
         service.fail_conversion(db, record_id, str(e))
     finally:
         db.close()

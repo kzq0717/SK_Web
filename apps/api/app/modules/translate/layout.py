@@ -109,13 +109,18 @@ def _esc(s: str) -> str:
     )
 
 
-def translate_html(html: str, source_lang: str, target_lang: str) -> str:
+def translate_html(
+    html: str,
+    source_lang: str,
+    target_lang: str,
+    record_id: Optional[str] = None,
+) -> str:
     """
     Translate visible text nodes in HTML; preserve tags, attributes, order.
     """
-    soup = BeautifulSoup(html, "html.parser")
+    from app.core.progress import progress_log
 
-    # Collect translatable strings (unique order-preserving for batching)
+    soup = BeautifulSoup(html, "html.parser")
     nodes: List[NavigableString] = []
     texts: List[str] = []
 
@@ -128,21 +133,26 @@ def translate_html(html: str, source_lang: str, target_lang: str) -> str:
         raw = str(el)
         if not raw or not raw.strip():
             continue
-        # Keep pure whitespace nodes
-        if not raw.strip():
-            continue
         nodes.append(el)
         texts.append(raw)
 
     if not texts:
         return html
 
-    # Translate in smaller batches of joined paragraphs would mess spacing;
-    # translate each text node (MyMemory rate limits → sequential with delay inside translator)
-    translated = translate_segments(texts, source_lang, target_lang)
+    total = len(texts)
+    if record_id:
+        progress_log(record_id, f"待翻译文本节点：{total} 个")
+
+    # Cap extremely large node counts (image-positioned HTML) — translate unique chunks
+    translated: List[str] = []
+    for i, seg in enumerate(texts):
+        translated.append(translate_text(seg, source_lang, target_lang))
+        if record_id and (i + 1) % 5 == 0:
+            progress_log(record_id, f"翻译进度 {i + 1}/{total}")
+        if record_id and (i + 1) == total:
+            progress_log(record_id, f"翻译进度 {total}/{total} 完成")
 
     for node, new_text in zip(nodes, translated):
-        # Preserve leading/trailing whitespace from original node
         orig = str(node)
         lead = orig[: len(orig) - len(orig.lstrip())]
         trail = orig[len(orig.rstrip()) :]
@@ -277,6 +287,7 @@ def translate_file_preserve_layout(
     target_format: str,
     output_dir: Path,
     base_name: str,
+    record_id: Optional[str] = None,
 ) -> Tuple[Path, str]:
     """
     Full layout-preserving translation pipeline.
@@ -284,14 +295,60 @@ def translate_file_preserve_layout(
     Returns:
         (result_path, preview_text)
     """
-    output_dir.mkdir(parents=True, exist_ok=True)
-    html = file_to_html(src, source_format)
-    translated_html = translate_html(html, source_lang, target_lang)
+    from app.core.progress import progress_log
 
-    # Preview as plain-ish text
+    def log(msg: str) -> None:
+        logger.info(msg)
+        if record_id:
+            progress_log(record_id, msg)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    fmt = (source_format or "").lower()
+    provisional = output_dir / f"{base_name}_translated"
+
+    # PDF: text-first path (avoid thousands of HTML node API calls that hang)
+    if fmt == "pdf":
+        log("PDF 检测：采用正文抽取翻译路径（避免节点级卡顿）")
+        try:
+            from app.modules.convert.converter import _pdf_to_text_layout, _layout_text_to_markdown
+
+            text = _pdf_to_text_layout(src)
+            if not text.strip():
+                raise RuntimeError("PDF 未提取到可翻译正文")
+            log(f"正文抽取完成，约 {len(text)} 字符，开始分段翻译…")
+            md = _layout_text_to_markdown(text)
+            translated = translate_markdown(md, source_lang, target_lang)
+            log("分段翻译完成，正在生成目标格式…")
+            # write md then convert
+            md_path = output_dir / f"{base_name}_translated.md"
+            md_path.write_text(translated, encoding="utf-8")
+            if target_format.lower() in ("markdown", "md"):
+                return md_path, translated[:8000]
+            if target_format.lower() == "txt":
+                out = provisional.with_suffix(".txt")
+                out.write_text(translated, encoding="utf-8")
+                return out, translated[:8000]
+            # wrap as simple HTML for html_to_target / pandoc
+            simple_html = (
+                "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>\n"
+                + "".join(f"<p>{_esc(p)}</p>\n" for p in translated.split("\n\n"))
+                + "</body></html>"
+            )
+            result = html_to_target(simple_html, target_format, provisional)
+            log(f"输出完成：{result.name}")
+            return result, translated[:8000]
+        except Exception as e:
+            log(f"PDF 快速路径失败，回退 HTML 翻译：{e}")
+
+    log(f"解析源文件为结构化 HTML（format={fmt}）…")
+    html = file_to_html(src, source_format)
+    log(f"HTML 解析完成，长度 {len(html)}，开始翻译文本节点…")
+    translated_html = translate_html(html, source_lang, target_lang, record_id=record_id)
+    log("文本节点翻译完成，正在生成目标文件…")
+
     preview = BeautifulSoup(translated_html, "html.parser").get_text("\n")
     preview = re.sub(r"\n{3,}", "\n\n", preview).strip()[:8000]
 
-    provisional = output_dir / f"{base_name}_translated"
     result = html_to_target(translated_html, target_format, provisional)
+    log(f"输出完成：{result.name}")
     return result, preview

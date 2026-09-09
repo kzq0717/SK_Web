@@ -42,6 +42,7 @@ class TranslateStatusResponse(BaseModel):
     preview_text: Optional[str] = None
     result_filename: Optional[str] = None
     error_message: Optional[str] = None
+    progress_logs: list[str] = []
     created_at: datetime
     paid_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None

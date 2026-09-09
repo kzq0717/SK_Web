@@ -30,6 +30,7 @@ export interface StatusResult {
   markdown_preview?: string
   result_filename?: string
   error_message?: string
+  progress_logs?: string[]
   created_at: string
   paid_at?: string
   finished_at?: string
