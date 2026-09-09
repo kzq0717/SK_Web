@@ -1003,85 +1003,215 @@ def _page_texts_pdfplumber(src: Path) -> list[str]:
     return texts
 
 
-def _add_text_blocks_to_doc(doc, text: str) -> None:
-    """Split page text into paragraphs / simple lists for python-docx."""
-    if not text or not text.strip():
-        return
-    # Preserve intentional spacing in command-like lines
-    for block in text.replace("\r\n", "\n").split("\n"):
-        line = block.rstrip()
-        if not line.strip():
+def _font_is_bold(fontname: str) -> bool:
+    n = (fontname or "").lower()
+    return "bold" in n or "black" in n or "heavy" in n
+
+
+def _font_is_italic(fontname: str) -> bool:
+    n = (fontname or "").lower()
+    return "italic" in n or "oblique" in n
+
+
+def _map_font_name(fontname: str) -> str:
+    n = (fontname or "").lower()
+    if "courier" in n or "mono" in n or "consolas" in n:
+        return "Consolas"
+    if "times" in n:
+        return "Times New Roman"
+    if "arial" in n or "helvetica" in n or "sans" in n:
+        return "Arial"
+    if "calibri" in n:
+        return "Calibri"
+    return "Arial"
+
+
+def _cluster_chars_to_lines(chars: list, line_tol: float = 3.0) -> list[list[dict]]:
+    if not chars:
+        return []
+    ordered = sorted(chars, key=lambda c: (round(c.get("top", 0), 1), c.get("x0", 0)))
+    lines: list[list[dict]] = []
+    current: list[dict] = []
+    current_top = None
+    for c in ordered:
+        t = c.get("top", 0) or 0
+        if current_top is None or abs(t - current_top) <= line_tol:
+            current.append(c)
+            if current_top is None:
+                current_top = t
+        else:
+            if current:
+                lines.append(sorted(current, key=lambda x: x.get("x0", 0)))
+            current = [c]
+            current_top = t
+    if current:
+        lines.append(sorted(current, key=lambda x: x.get("x0", 0)))
+    return lines
+
+
+def _line_to_runs(line_chars: list) -> list[dict]:
+    """Merge chars with same style; insert spaces from horizontal gaps."""
+    if not line_chars:
+        return []
+    runs: list[dict] = []
+    buf: list[str] = []
+    prev = None
+    style_key = None
+
+    def flush():
+        nonlocal buf
+        if not buf or prev is None:
+            buf = []
+            return
+        font = prev.get("fontname") or ""
+        runs.append(
+            {
+                "text": "".join(buf),
+                "size": float(prev.get("size") or 11),
+                "bold": _font_is_bold(font),
+                "italic": _font_is_italic(font),
+                "font": _map_font_name(font),
+            }
+        )
+        buf = []
+
+    for c in line_chars:
+        ch = c.get("text") or ""
+        if ch == "":
             continue
-        stripped = line.strip()
-        # numbered list
-        if re.match(r"^\d+[\.\)]\s+\S", stripped):
-            doc.add_paragraph(stripped, style="List Number")
+        key = (
+            round(float(c.get("size") or 11), 1),
+            _font_is_bold(c.get("fontname") or ""),
+            _font_is_italic(c.get("fontname") or ""),
+            _map_font_name(c.get("fontname") or ""),
+        )
+        if prev is not None:
+            gap = (c.get("x0") or 0) - (prev.get("x1") or prev.get("x0") or 0)
+            space_w = 0.25 * float(prev.get("size") or 11)
+            if gap > space_w * 0.55 and not (buf and buf[-1].endswith(" ")) and ch != " ":
+                buf.append(" ")
+        if style_key is not None and key != style_key:
+            flush()
+        style_key = key
+        buf.append(ch)
+        prev = c
+    flush()
+    return runs
+
+
+def _line_alignment(line_chars: list, page_width: float) -> str:
+    if not line_chars or page_width <= 0:
+        return "left"
+    x0 = min(c.get("x0", 0) for c in line_chars)
+    x1 = max(c.get("x1", c.get("x0", 0)) for c in line_chars)
+    width = max(x1 - x0, 1)
+    mid = (x0 + x1) / 2
+    page_mid = page_width / 2
+    if abs(mid - page_mid) < page_width * 0.12 and width < page_width * 0.75:
+        return "center"
+    if x0 > page_width * 0.45:
+        return "right"
+    return "left"
+
+
+def _add_styled_page_to_doc(doc, page) -> str:
+    """Apply font size / bold / italic / alignment from pdfplumber chars."""
+    from docx.shared import Pt
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+    chars = page.chars or []
+    if not chars:
+        t = page.extract_text(layout=True) or page.extract_text() or ""
+        for line in (t or "").split("\n"):
+            if line.strip():
+                doc.add_paragraph(line.rstrip())
+        return t or ""
+
+    page_width = float(page.width or 612)
+    align_map = {
+        "left": WD_ALIGN_PARAGRAPH.LEFT,
+        "center": WD_ALIGN_PARAGRAPH.CENTER,
+        "right": WD_ALIGN_PARAGRAPH.RIGHT,
+    }
+    preview_lines: list[str] = []
+
+    for line_chars in _cluster_chars_to_lines(chars):
+        runs = _line_to_runs(line_chars)
+        if not runs:
             continue
-        if re.match(r"^[a-z][\.\)]\s+\S", stripped, re.I):
-            doc.add_paragraph(stripped, style="List Bullet")
+        text_joined = "".join(r["text"] for r in runs).strip()
+        if not text_joined:
             continue
-        if re.match(r"^#{1,6}\s+", stripped):
-            level = min(len(stripped) - len(stripped.lstrip("#")), 3)
-            doc.add_heading(stripped.lstrip("#").strip(), level=level)
-            continue
-        # command / path lines → monospace-ish via run font
-        if stripped.startswith("gsutil") or stripped.startswith("gs://") or stripped.startswith("cat "):
-            p = doc.add_paragraph()
-            run = p.add_run(stripped)
-            run.font.name = "Consolas"
-            continue
-        doc.add_paragraph(stripped)
+        preview_lines.append(text_joined)
+
+        align = _line_alignment(line_chars, page_width)
+        max_size = max(r["size"] for r in runs)
+        p = doc.add_paragraph()
+        p.paragraph_format.space_after = Pt(3)
+        p.paragraph_format.space_before = Pt(1)
+        p.alignment = align_map.get(align, WD_ALIGN_PARAGRAPH.LEFT)
+
+        for r in runs:
+            run = p.add_run(r["text"])
+            run.font.name = r["font"]
+            sz = r["size"]
+            if max_size >= 18 and align == "center":
+                sz = max(sz, 16)
+            run.font.size = Pt(max(8, min(sz, 36)))
+            run.bold = bool(r["bold"] or (max_size >= 20 and align == "center"))
+            run.italic = bool(r["italic"])
+            if text_joined.startswith("gsutil") or text_joined.startswith("gs://") or text_joined.startswith("cat "):
+                run.font.name = "Consolas"
+
+    return "\n".join(preview_lines)
 
 
 def pdf_to_docx_with_images(src: Path, output_path: Path) -> Tuple[Path, str]:
     """
-    Build DOCX from PDF: per-page text + embedded screenshots/images.
-    Returns (path, preview_text).
+    Build DOCX from PDF: styled per-page text + embedded screenshots.
+    Font size / weight / alignment approximated from PDF char metrics.
     """
     from docx import Document
-    from docx.shared import Inches, Pt
+    from docx.shared import Inches
 
     if output_path.suffix.lower() != ".docx":
         output_path = output_path.with_suffix(".docx")
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
+    try:
+        import pdfplumber
+    except ImportError as e:
+        raise RuntimeError("需要 pdfplumber 以还原字体样式: pip install pdfplumber") from e
+
     with tempfile.TemporaryDirectory(prefix="sk_pdfimg_") as tmp:
         work = Path(tmp)
         images = _extract_pdf_images(src, work / "img")
-        texts = _page_texts_pdfplumber(src)
-        if not texts:
-            full = _pdf_to_text_layout(src)
-            texts = [full] if full else [""]
-
-        # Align lengths
-        n = max(len(texts), len(images), 1)
-        while len(texts) < n:
-            texts.append("")
-        while len(images) < n:
-            images.append([])
 
         doc = Document()
         preview_parts: list[str] = []
 
-        for i in range(n):
-            if i > 0:
-                doc.add_page_break()
-            doc.add_heading(f"Page {i + 1}", level=2)
-            _add_text_blocks_to_doc(doc, texts[i])
-            preview_parts.append(texts[i] or "")
+        with pdfplumber.open(str(src)) as pdf:
+            n = len(pdf.pages)
+            while len(images) < n:
+                images.append([])
 
-            for img_path in images[i]:
-                try:
-                    # Width cap ~6 inches for readability
-                    doc.add_picture(str(img_path), width=Inches(5.8))
-                    doc.add_paragraph("")  # spacing
-                except Exception as e:
-                    logger.warning("insert image failed %s: %s", img_path, e)
+            for i, page in enumerate(pdf.pages):
+                if i > 0:
+                    doc.add_page_break()
+                logger.info("styled page %s/%s", i + 1, n)
+                preview_parts.append(_add_styled_page_to_doc(doc, page))
+
+                for img_path in images[i]:
+                    try:
+                        doc.add_picture(str(img_path), width=Inches(5.8))
+                        doc.add_paragraph("")
+                    except Exception as e:
+                        logger.warning("insert image failed %s: %s", img_path, e)
 
         doc.save(str(output_path))
         preview = "\n\n".join(preview_parts)
         preview = re.sub(r"\n{3,}", "\n\n", preview).strip()[:8000]
-        logger.info("pdf→docx with images: %s bytes, pages=%s", output_path.stat().st_size, n)
+        logger.info("pdf→docx styled+images: %s bytes, pages=%s", output_path.stat().st_size, n)
         return output_path, preview
 
 
