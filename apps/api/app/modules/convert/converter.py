@@ -384,8 +384,24 @@ def _pdf_to_html_pdftohtml(src: Path, work_dir: Path) -> Optional[Path]:
     return None
 
 
+def _is_meaningful_table(table: list) -> bool:
+    """Filter pdfplumber false positives (paragraphs split into 1-col 'tables')."""
+    if not table or len(table) < 2:
+        return False
+    cols = max(len(r) for r in table if r)
+    if cols < 2:
+        return False
+    # Need at least 2 rows with 2+ non-empty cells
+    rich_rows = 0
+    for row in table:
+        nonempty = sum(1 for c in row if c and str(c).strip())
+        if nonempty >= 2:
+            rich_rows += 1
+    return rich_rows >= 2
+
+
 def _pdf_tables_markdown(src: Path) -> str:
-    """Extract tables via pdfplumber and return Markdown tables."""
+    """Extract real tables via pdfplumber; skip text-as-table noise."""
     try:
         import pdfplumber
     except ImportError:
@@ -398,6 +414,8 @@ def _pdf_tables_markdown(src: Path) -> str:
                 tables = page.extract_tables() or []
                 for t_idx, table in enumerate(tables, start=1):
                     if not table or not any(table):
+                        continue
+                    if not _is_meaningful_table(table):
                         continue
                     md = _table_to_markdown(table)
                     if md:
@@ -879,6 +897,195 @@ def html_to_target(html_content: str, target_format: str, output_path: Path) -> 
 
 
 # ---------------------------------------------------------------------------
+# PDF → DOCX with embedded images (screenshots)
+# ---------------------------------------------------------------------------
+
+def _extract_pdf_images(src: Path, work_dir: Path) -> list[list[Path]]:
+    """
+    Extract embedded images per page. Returns list[page_index] -> list of image paths.
+    Uses pypdf + Pillow (no Poppler required).
+    """
+    from pypdf import PdfReader
+
+    try:
+        from PIL import Image
+    except ImportError:
+        logger.warning("Pillow not installed; cannot embed PDF images into DOCX")
+        return []
+
+    reader = PdfReader(str(src))
+    per_page: list[list[Path]] = []
+    work_dir.mkdir(parents=True, exist_ok=True)
+    min_side = 40  # skip tiny icons
+
+    for pi, page in enumerate(reader.pages):
+        paths: list[Path] = []
+        try:
+            resources = page.get("/Resources")
+            if not resources:
+                per_page.append(paths)
+                continue
+            xobj = resources.get("/XObject")
+            if xobj is None:
+                per_page.append(paths)
+                continue
+            xobj = xobj.get_object()
+            for name in xobj:
+                obj = xobj[name]
+                if obj.get("/Subtype") != "/Image":
+                    continue
+                try:
+                    width = int(obj["/Width"])
+                    height = int(obj["/Height"])
+                    if width < min_side or height < min_side:
+                        continue
+                    data = obj.get_data()
+                    filt = obj.get("/Filter")
+                    filt_s = str(filt) if filt else ""
+                    out = work_dir / f"p{pi+1}_{name[1:] if str(name).startswith('/') else name}.png"
+
+                    if "DCT" in filt_s or "JPX" in filt_s:
+                        # JPEG / JP2 bitstream
+                        ext = ".jpg" if "DCT" in filt_s else ".jp2"
+                        raw = work_dir / (out.stem + ext)
+                        raw.write_bytes(data)
+                        try:
+                            im = Image.open(raw)
+                            im.save(out)
+                            paths.append(out)
+                        except Exception:
+                            paths.append(raw)
+                        continue
+
+                    # Raw samples (FlateDecode etc.)
+                    cs = obj.get("/ColorSpace")
+                    mode = "RGB"
+                    if cs == "/DeviceGray" or (isinstance(cs, str) and "Gray" in cs):
+                        mode = "L"
+                    elif cs == "/DeviceCMYK" or (isinstance(cs, str) and "CMYK" in cs):
+                        mode = "CMYK"
+                    expected = width * height * (1 if mode == "L" else 3 if mode == "RGB" else 4)
+                    if len(data) < width * height:
+                        continue
+                    # trim/pad
+                    need = width * height * (1 if mode == "L" else 3 if mode == "RGB" else 4)
+                    if len(data) < need:
+                        continue
+                    im = Image.frombytes(mode, (width, height), data[:need])
+                    if mode == "CMYK":
+                        im = im.convert("RGB")
+                    im.save(out, format="PNG")
+                    paths.append(out)
+                except Exception as e:
+                    logger.debug("skip image %s page %s: %s", name, pi + 1, e)
+        except Exception as e:
+            logger.warning("image extract page %s failed: %s", pi + 1, e)
+        per_page.append(paths)
+
+    total = sum(len(x) for x in per_page)
+    logger.info("extracted %s images from %s pages", total, len(per_page))
+    return per_page
+
+
+def _page_texts_pdfplumber(src: Path) -> list[str]:
+    try:
+        import pdfplumber
+    except ImportError:
+        return []
+    texts: list[str] = []
+    try:
+        with pdfplumber.open(str(src)) as pdf:
+            for page in pdf.pages:
+                t = page.extract_text(layout=True) or page.extract_text() or ""
+                texts.append(t)
+    except Exception as e:
+        logger.warning("pdfplumber per-page text failed: %s", e)
+    return texts
+
+
+def _add_text_blocks_to_doc(doc, text: str) -> None:
+    """Split page text into paragraphs / simple lists for python-docx."""
+    if not text or not text.strip():
+        return
+    # Preserve intentional spacing in command-like lines
+    for block in text.replace("\r\n", "\n").split("\n"):
+        line = block.rstrip()
+        if not line.strip():
+            continue
+        stripped = line.strip()
+        # numbered list
+        if re.match(r"^\d+[\.\)]\s+\S", stripped):
+            doc.add_paragraph(stripped, style="List Number")
+            continue
+        if re.match(r"^[a-z][\.\)]\s+\S", stripped, re.I):
+            doc.add_paragraph(stripped, style="List Bullet")
+            continue
+        if re.match(r"^#{1,6}\s+", stripped):
+            level = min(len(stripped) - len(stripped.lstrip("#")), 3)
+            doc.add_heading(stripped.lstrip("#").strip(), level=level)
+            continue
+        # command / path lines → monospace-ish via run font
+        if stripped.startswith("gsutil") or stripped.startswith("gs://") or stripped.startswith("cat "):
+            p = doc.add_paragraph()
+            run = p.add_run(stripped)
+            run.font.name = "Consolas"
+            continue
+        doc.add_paragraph(stripped)
+
+
+def pdf_to_docx_with_images(src: Path, output_path: Path) -> Tuple[Path, str]:
+    """
+    Build DOCX from PDF: per-page text + embedded screenshots/images.
+    Returns (path, preview_text).
+    """
+    from docx import Document
+    from docx.shared import Inches, Pt
+
+    if output_path.suffix.lower() != ".docx":
+        output_path = output_path.with_suffix(".docx")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="sk_pdfimg_") as tmp:
+        work = Path(tmp)
+        images = _extract_pdf_images(src, work / "img")
+        texts = _page_texts_pdfplumber(src)
+        if not texts:
+            full = _pdf_to_text_layout(src)
+            texts = [full] if full else [""]
+
+        # Align lengths
+        n = max(len(texts), len(images), 1)
+        while len(texts) < n:
+            texts.append("")
+        while len(images) < n:
+            images.append([])
+
+        doc = Document()
+        preview_parts: list[str] = []
+
+        for i in range(n):
+            if i > 0:
+                doc.add_page_break()
+            doc.add_heading(f"Page {i + 1}", level=2)
+            _add_text_blocks_to_doc(doc, texts[i])
+            preview_parts.append(texts[i] or "")
+
+            for img_path in images[i]:
+                try:
+                    # Width cap ~6 inches for readability
+                    doc.add_picture(str(img_path), width=Inches(5.8))
+                    doc.add_paragraph("")  # spacing
+                except Exception as e:
+                    logger.warning("insert image failed %s: %s", img_path, e)
+
+        doc.save(str(output_path))
+        preview = "\n\n".join(preview_parts)
+        preview = re.sub(r"\n{3,}", "\n\n", preview).strip()[:8000]
+        logger.info("pdf→docx with images: %s bytes, pages=%s", output_path.stat().st_size, n)
+        return output_path, preview
+
+
+# ---------------------------------------------------------------------------
 # Public entry
 # ---------------------------------------------------------------------------
 
@@ -901,7 +1108,20 @@ def convert_file(
     provisional = output_dir / f"{base_name}_converted"
 
     if source_format == "pdf":
-        content, kind, scanned, warning = pdf_to_intermediate(src_path, target_format)
+        scanned = is_scanned_pdf(src_path)
+        warning = SCAN_WARNING if scanned else None
+
+        # PDF → DOCX: dedicated path keeps screenshots / embedded images
+        if target_format == "docx":
+            try:
+                result_path, preview = pdf_to_docx_with_images(src_path, provisional)
+                return result_path, preview, scanned, warning
+            except Exception as e:
+                logger.warning("pdf_to_docx_with_images failed (%s); text-only fallback", e)
+
+        content, kind, scanned2, warning2 = pdf_to_intermediate(src_path, target_format)
+        scanned = scanned or scanned2
+        warning = warning2 or warning
         preview = content[:8000] if content else ""
 
         if kind == "html":
