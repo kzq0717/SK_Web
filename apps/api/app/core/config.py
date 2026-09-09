@@ -31,10 +31,12 @@ class Settings(BaseSettings):
     PAYMENT_ENABLED: bool = False
 
     # Translation
-    # TRANSLATE_PROVIDER: auto | google | mymemory
-    # auto → use Google when GOOGLE_TRANSLATE_API_KEY is set, else MyMemory
+    # TRANSLATE_PROVIDER: auto | google | libre | lingva | mymemory | chain
+    # auto → Google if key set, else free chain: LibreTranslate → Lingva → MyMemory
     TRANSLATE_PROVIDER: str = "auto"
     GOOGLE_TRANSLATE_API_KEY: str = ""
+    # Optional self-hosted LibreTranslate, e.g. http://127.0.0.1:5000
+    LIBRETRANSLATE_URL: str = ""
 
     # CORS
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]

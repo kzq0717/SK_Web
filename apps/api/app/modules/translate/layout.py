@@ -698,8 +698,14 @@ def _translate_pdf_as_tables(
                 and src_lang != "en"
             ):
                 result = translate_text(text, "en", target_lang)
-            if result.strip() == text.strip() and len(text) > 15:
-                _log(f"警告：单元格可能未译成功（仍为原文）: {text[:40]}…")
+            # Only warn when targeting Chinese and no CJK produced for long sentences
+            if (
+                result.strip() == text.strip()
+                and len(text) > 25
+                and (target_lang or "").lower().startswith("zh")
+                and not __import__("re").search(r"[\u4e00-\u9fff]", result)
+            ):
+                _log(f"警告：长句仍无中文，接口可能限流: {text[:40]}…")
             cache[text] = result
         except Exception as e:
             logger.warning("cell translate failed: %s", e)
