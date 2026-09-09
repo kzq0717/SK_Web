@@ -1,0 +1,273 @@
+# SK Platform 安装与依赖说明
+
+本文说明 Python 包（pip）、Node 依赖，以及 **不同操作系统** 下系统工具（Pandoc、Poppler、Tesseract 等）的安装方法。
+
+---
+
+## 1. 环境要求
+
+| 组件 | 建议版本 |
+|------|----------|
+| Python | 3.10+（推荐 3.11 / 3.12） |
+| Node.js | 18+（前端开发 / 构建） |
+| MySQL | 5.7+ / 8.x |
+| 操作系统 | Windows 10+、macOS、Linux |
+
+---
+
+## 2. Python 依赖（pip）
+
+后端目录：`apps/api`
+
+```bash
+cd apps/api
+python -m venv .venv
+
+# Windows
+.venv\Scripts\activate
+
+# macOS / Linux
+source .venv/bin/activate
+
+pip install -U pip
+pip install -r requirements.txt
+```
+
+### 2.1 requirements.txt 包说明
+
+| 包名 | 用途 |
+|------|------|
+| `fastapi` | Web API 框架 |
+| `uvicorn[standard]` | ASGI 服务器 |
+| `sqlalchemy` | ORM |
+| `pymysql` | MySQL 驱动 |
+| `cryptography` | 加密相关（pymysql 等依赖） |
+| `python-multipart` | 文件上传 |
+| `aiofiles` | 异步文件 IO |
+| `pydantic` / `pydantic-settings` | 配置与校验 |
+| `python-dotenv` | `.env` 加载 |
+| `alembic` | 数据库迁移（预留） |
+| `pypdf` | PDF 读页、抽文本、抽图 |
+| `pdfplumber` | PDF 文本/字符样式/表格 |
+| `python-docx` | 生成 / 回退 DOCX |
+| `Pillow` | 处理 PDF 内嵌图片写入 DOCX |
+
+> **注意**：`pandoc` **不能** 通过 `pip install pandoc` 安装为完整转换引擎。pip 上的包装器（如 pypandoc）仍依赖系统已安装的 Pandoc 可执行文件。
+
+### 2.2 复制环境变量
+
+```bash
+cp .env.example .env
+```
+
+常用项：
+
+```bash
+# 数据库
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_USER=sk
+MYSQL_PASSWORD=sk_password
+MYSQL_DB=sk_platform
+
+# 存储与支付
+STORAGE_ROOT=./storage
+PAYMENT_ENABLED=false
+PRICE_PER_PAGE=1.0
+
+# Pandoc 路径（Windows 找不到命令时填写）
+# PANDOC_PATH=C:\Program Files\Pandoc\pandoc.exe
+
+# 翻译
+TRANSLATE_PROVIDER=auto
+GOOGLE_TRANSLATE_API_KEY=
+```
+
+---
+
+## 3. 系统工具：Pandoc
+
+Pandoc 用于 Markdown / HTML ↔ DOCX、HTML、部分 PDF 导出等。**PDF 读入不依赖 Pandoc**（使用 pypdf / pdfplumber）。
+
+### 3.1 Windows
+
+1. 打开官网安装包：https://pandoc.org/installing.html  
+2. 下载 Windows 安装程序并安装。  
+3. 安装时勾选 **Add to PATH**（若未勾选，需手动加入 PATH 或配置 `PANDOC_PATH`）。  
+4. **新开** CMD / PowerShell，验证：
+
+```bat
+pandoc -v
+where pandoc
+```
+
+若命令不可用，在 `apps/api/.env` 中指定：
+
+```env
+PANDOC_PATH=C:\Program Files\Pandoc\pandoc.exe
+```
+
+然后重启 uvicorn。
+
+**可选（包管理器）**：
+
+```bat
+winget install --id JohnMacFarlane.Pandoc
+```
+
+或使用 [Chocolatey](https://chocolatey.org/)：
+
+```bat
+choco install pandoc
+```
+
+### 3.2 macOS
+
+```bash
+# Homebrew（推荐）
+brew install pandoc
+
+pandoc -v
+```
+
+### 3.3 Linux
+
+**Debian / Ubuntu：**
+
+```bash
+sudo apt update
+sudo apt install -y pandoc
+pandoc -v
+```
+
+**Fedora：**
+
+```bash
+sudo dnf install -y pandoc
+```
+
+**Arch：**
+
+```bash
+sudo pacman -S pandoc
+```
+
+**通用（官方包）**：https://github.com/jgm/pandoc/releases
+
+---
+
+## 4. 可选系统工具
+
+### 4.1 Poppler（pdftotext / pdfinfo / pdftohtml / pdftoppm）
+
+提升 PDF 文本版式与扫描件渲染质量；**非必须**（无 Poppler 时会走 pypdf/pdfplumber）。
+
+| 系统 | 安装 |
+|------|------|
+| Windows | 下载 [poppler-windows](https://github.com/oschwartz10612/poppler-windows/releases)，解压后将 `Library\bin` 加入 PATH |
+| macOS | `brew install poppler` |
+| Debian/Ubuntu | `sudo apt install -y poppler-utils` |
+| Fedora | `sudo dnf install -y poppler-utils` |
+
+验证：
+
+```bash
+pdftotext -v
+pdfinfo -v
+```
+
+### 4.2 Tesseract OCR（扫描件 PDF）
+
+| 系统 | 安装 |
+|------|------|
+| Windows | 安装 [UB-Mannheim Tesseract](https://github.com/UB-Mannheim/tesseract/wiki)，勾选中文语言包，加入 PATH |
+| macOS | `brew install tesseract tesseract-lang` |
+| Debian/Ubuntu | `sudo apt install -y tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng` |
+
+验证：
+
+```bash
+tesseract --version
+tesseract --list-langs
+```
+
+### 4.3 LaTeX（仅当目标格式为 PDF 且走 pandoc 引擎时）
+
+可选：`lualatex` / `xelatex` / `pdflatex`（如 TeX Live / MiKTeX）。无 LaTeX 时导出 PDF 可能回退为 HTML。
+
+---
+
+## 5. 前端（Node.js）
+
+```bash
+cd apps/web
+npm install
+npm run dev      # 开发：http://localhost:5173
+npm run build    # 生产构建 → dist/
+```
+
+生产环境只需托管 `dist` 静态文件，**运行机不必长期安装 Node.js**（构建机需要）。
+
+---
+
+## 6. 数据库
+
+```sql
+CREATE DATABASE sk_platform DEFAULT CHARACTER SET utf8mb4;
+CREATE USER 'sk'@'%' IDENTIFIED BY 'sk_password';
+GRANT ALL ON sk_platform.* TO 'sk'@'%';
+FLUSH PRIVILEGES;
+```
+
+表结构在 API 启动时由 SQLAlchemy `create_all` 自动创建（演示用；生产建议 Alembic 迁移）。
+
+---
+
+## 7. 启动检查清单
+
+```bash
+# 后端
+cd apps/api
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+# 前端（另一终端）
+cd apps/web
+npm run dev
+```
+
+| 检查项 | 命令 / 地址 |
+|--------|-------------|
+| API 健康 | http://localhost:8000/health |
+| API 文档 | http://localhost:8000/docs |
+| 前端 | http://localhost:5173 |
+| Pandoc | `pandoc -v` 或配置 `PANDOC_PATH` |
+| 日志 | `apps/api/storage/logs/sk-platform.log`（按日滚动） |
+
+---
+
+## 8. 功能与工具对应关系
+
+| 能力 | 主要依赖 |
+|------|----------|
+| PDF 抽文本 / 样式 / 图 → DOCX | `pypdf`、`pdfplumber`、`python-docx`、`Pillow` |
+| Markdown/HTML ↔ DOCX 等 | **系统 Pandoc** |
+| 扫描件 OCR | Tesseract（+ 可选 Poppler `pdftoppm`） |
+| 翻译 | 网络（Google API Key 或 MyMemory） |
+| 支付开关 | `.env` 中 `PAYMENT_ENABLED` |
+
+---
+
+## 9. 常见问题
+
+**Q: pip 会安装 pandoc 吗？**  
+A: 不会。必须单独安装系统 Pandoc，或配置 `PANDOC_PATH`。
+
+**Q: Windows 报 WinError 2 / 找不到 pandoc？**  
+A: 安装 Pandoc 并加入 PATH，或设置 `PANDOC_PATH` 后重启后端。
+
+**Q: PDF 转 DOCX 没有截图？**  
+A: 确认已安装 `Pillow`，并选择目标格式为 **docx**；日志中应有 `extracted N images`。
+
+**Q: 日志在哪？**  
+A: 默认 `{STORAGE_ROOT}/logs/sk-platform.log`，每天滚动保留约 30 天。

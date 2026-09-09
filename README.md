@@ -1,64 +1,65 @@
 # SK Platform
 
-智能文档平台（模块化起步版）。当前已落地 **文件转换（sk-convert）** 模块。
+智能文档平台（模块化）。已落地：
+
+- **文件转换**（`sk-convert`）：多格式互转，PDF→DOCX 尽量保留截图与字体样式  
+- **文档翻译**（`sk-translate`）：结构保留翻译，支持 Google / MyMemory  
+
+更完整的安装说明见：**[docs/INSTALL.md](docs/INSTALL.md)**
+
+---
 
 ## 技术栈
 
 | 层级 | 技术 |
 |------|------|
-| 前端 | React 19 + TypeScript + Vite |
-| 后端 | Python 3.12 + FastAPI |
+| 前端 | React + TypeScript + Vite |
+| 后端 | Python 3.10+ / FastAPI |
 | 数据库 | MySQL |
-| 反向代理 | Nginx |
-| 文件存储 | 本地目录 `yyyy/mm/dd/{recordId}/` |
+| 反向代理 | Nginx（可选） |
+| 存储 | `STORAGE_ROOT/yyyy/mm/dd/{recordId}/` |
+
+---
 
 ## 目录结构
 
 ```
 sk-platform/
 ├── apps/
-│   ├── api/                 # FastAPI 后端
+│   ├── api/                      # FastAPI
 │   │   ├── app/
-│   │   │   ├── core/        # 配置
-│   │   │   ├── db/          # 数据库会话
+│   │   │   ├── core/             # 配置、日志
+│   │   │   ├── db/
 │   │   │   ├── modules/
-│   │   │   │   └── convert/ # 文件转换模块
-│   │   │   ├── tasks/
+│   │   │   │   ├── convert/      # 文件转换
+│   │   │   │   └── translate/    # 文档翻译
 │   │   │   └── main.py
 │   │   ├── requirements.txt
 │   │   └── .env.example
-│   └── web/                 # React 前端
-│       ├── src/
-│       │   ├── pages/ConvertPage.tsx
-│       │   ├── components/
-│       │   └── api/
-│       └── package.json
-├── nginx/sk.conf
-├── docker/
-└── scripts/
+│   └── web/                      # React 前端
+├── docs/
+│   └── INSTALL.md                # pip / Pandoc / 各系统安装
+├── nginx/
+└── README.md
 ```
 
-## 快速启动（开发）
+---
 
-### 1. 数据库
+## 快速开始
 
-创建 MySQL 数据库与用户：
+### 1. 安装文档（推荐先读）
 
-```sql
-CREATE DATABASE sk_platform DEFAULT CHARACTER SET utf8mb4;
-CREATE USER 'sk'@'%' IDENTIFIED BY 'sk_password';
-GRANT ALL ON sk_platform.* TO 'sk'@'%';
-FLUSH PRIVILEGES;
-```
+→ **[docs/INSTALL.md](docs/INSTALL.md)**（含 pip 包说明、Windows/macOS/Linux 安装 Pandoc 等）
 
 ### 2. 后端
 
 ```bash
 cd apps/api
 python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
+# Windows: .venv\Scripts\activate
+source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env        # 按需修改数据库与 STORAGE_ROOT
+cp .env.example .env
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -70,49 +71,71 @@ npm install
 npm run dev
 ```
 
-浏览器访问：http://localhost:5173  
-API 文档：http://localhost:8000/docs
+- 前端：http://localhost:5173  
+- API 文档：http://localhost:8000/docs  
+- 日志：`apps/api/storage/logs/sk-platform.log`（按日滚动）
 
-### 4. Nginx（可选，生产）
+---
 
-将 `nginx/sk.conf` 放入站点配置，前端执行 `npm run build` 后把 `dist` 部署到 `/var/www/sk-web/dist`。
+## Python 依赖一览（pip）
 
-## 转换流程
+详见 `apps/api/requirements.txt`：
 
-1. 用户上传文件 → `POST /api/convert/upload`  
-   - 按 `yyyy/mm/dd/{recordId}/` 落盘  
-   - PDF 使用 pypdf/pdfinfo 精确计页，其他格式按大小估算  
-   - 写入 `convert_records` 表，状态 `pending`  
-2. 支付（当前为模拟接口）→ `POST /api/convert/pay`  
-   - 状态改为 `paid`，触发后台转换任务  
-3. **真实转换任务**（`app/modules/convert/converter.py`）  
-   - **PDF 版式保留**：优先 `pdftohtml -c -s` 生成带定位的 HTML，并用 `pdfplumber` 提取表格  
-   - 其他格式：源文件 → Markdown → 目标格式（pandoc）  
-   - PDF 输出优先使用 `lualatex` / `xelatex` / `pdflatex`  
-   - 状态 `processing` → `success` / `failed`  
-4. 轮询 `GET /api/convert/status/{record_id}`  
-5. 下载 `GET /api/convert/download/{record_id}`
+| 包 | 作用 |
+|----|------|
+| fastapi / uvicorn | API 服务 |
+| sqlalchemy / pymysql | 数据库 |
+| pypdf / pdfplumber | PDF 文本、样式、图片 |
+| python-docx / Pillow | 生成 DOCX、嵌入截图 |
+| pydantic-settings | 配置 |
 
-**依赖的系统工具**：`pandoc`、`pdftotext`、`pdfinfo`、`pdftohtml`（可选 `lualatex`/`pdflatex` 以支持 PDF 输出）。
+系统级工具（**非 pip**）：
 
-生产环境建议将转换任务迁移至 Celery / ARQ，并接入真实支付回调。
+| 工具 | 作用 | 必须？ |
+|------|------|--------|
+| **Pandoc** | MD/HTML↔DOCX 等 | 推荐 |
+| Poppler | pdftotext 等 | 可选 |
+| Tesseract | 扫描件 OCR | 扫描件需要 |
 
-## 翻译模块
+Pandoc 安装摘要：
 
-- 路由前缀：`/api/translate`
-- 版式保留：HTML 文本节点翻译后回写 DOCX/HTML/MD/PDF
-- 引擎配置（`apps/api/.env`）：
+| 系统 | 命令 / 方式 |
+|------|-------------|
+| Windows | [安装包](https://pandoc.org/installing.html) 或 `winget install JohnMacFarlane.Pandoc`；可设 `PANDOC_PATH` |
+| macOS | `brew install pandoc` |
+| Ubuntu/Debian | `sudo apt install pandoc` |
+
+完整步骤与排错见 [docs/INSTALL.md](docs/INSTALL.md)。
+
+---
+
+## 配置要点（`.env`）
 
 ```bash
-TRANSLATE_PROVIDER=auto          # auto | google | mymemory
-GOOGLE_TRANSLATE_API_KEY=你的密钥  # Google Cloud Translation API v2
+PAYMENT_ENABLED=false          # false=调试跳过支付
+PANDOC_PATH=                   # Windows 可填 pandoc.exe 全路径
+TRANSLATE_PROVIDER=auto
+GOOGLE_TRANSLATE_API_KEY=
+STORAGE_ROOT=./storage
 ```
 
-- `auto`：配置了 `GOOGLE_TRANSLATE_API_KEY` 时优先使用 Google，失败时回退 MyMemory  
-- 申请密钥：Google Cloud Console → 启用 Cloud Translation API → 创建 API Key  
+---
+
+## 模块说明
+
+### 文件转换 `/api/convert`
+
+上传 →（可选支付）→ 转换 → 下载。  
+PDF→DOCX：抽取内嵌图 + 字符级字号/粗体/对齐近似还原。
+
+### 文档翻译 `/api/translate`
+
+上传 → 选择语言 → 结构保留翻译 → 下载。
+
+---
 
 ## 后续扩展
 
-- 用户体系与鉴权
-- 真实支付（微信/支付宝）
-- 任务队列与监控
+- 用户体系与鉴权  
+- 真实支付（微信/支付宝）  
+- 任务队列（Celery / ARQ）与监控  
