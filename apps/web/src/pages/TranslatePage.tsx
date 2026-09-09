@@ -107,11 +107,12 @@ export default function TranslatePage() {
       pollRef.current = window.setInterval(async () => {
         try {
           const st: TranslateStatusResult = await getTranslateStatus(res.record_id)
-          if (st.progress_logs?.length) setLogs(st.progress_logs)
-          if (st.status === 'processing') {
+          const serverLogs = st.progress_logs || []
+          if (serverLogs.length) setLogs(serverLogs)
+          if (st.status === 'processing' || st.status === 'paid') {
             setProgress((p) => Math.min(p + 4, 90))
-            const last = st.progress_logs?.[st.progress_logs.length - 1]
-            setProgressText(last || '版式解析与分段翻译中…')
+            const last = serverLogs[serverLogs.length - 1]
+            setProgressText(last || `状态 ${st.status}，处理中…`)
           } else if (st.status === 'success') {
             if (pollRef.current) window.clearInterval(pollRef.current)
             setProgress(100)
