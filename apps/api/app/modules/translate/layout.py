@@ -162,8 +162,19 @@ def translate_html(
     return str(soup)
 
 
-def translate_markdown(md: str, source_lang: str, target_lang: str) -> str:
-    """Protect fenced code / inline code, translate the rest by blocks."""
+def translate_markdown(
+    md: str,
+    source_lang: str,
+    target_lang: str,
+    record_id: Optional[str] = None,
+) -> str:
+    """
+    Protect fenced code / inline code, translate remaining text.
+    Large docs: chunk by size with progress logs (avoids silent long waits).
+    """
+    from app.core.progress import progress_log
+    from app.modules.translate.translator import get_active_provider, _iter_chunks
+
     fences: List[str] = []
 
     def _store_fence(m: re.Match) -> str:
@@ -173,37 +184,56 @@ def translate_markdown(md: str, source_lang: str, target_lang: str) -> str:
     protected = re.sub(r"```[\s\S]*?```", _store_fence, md)
     protected = re.sub(r"`[^`\n]+`", _store_fence, protected)
 
-    # Split into blocks by blank lines
-    blocks = re.split(r"(\n\s*\n)", protected)
-    out_blocks: List[str] = []
-    for block in blocks:
-        if re.fullmatch(r"\n\s*\n", block or ""):
-            out_blocks.append(block)
-            continue
-        if not block.strip():
-            out_blocks.append(block)
-            continue
-        # Headings: keep # markers
-        m = re.match(r"^(#{1,6}\s+)(.*)$", block.strip(), re.DOTALL)
-        if m:
-            prefix, body = m.group(1), m.group(2)
-            out_blocks.append(prefix + translate_text(body, source_lang, target_lang))
-            continue
-        # List items
-        if re.match(r"^(\s*[-*+]|\s*\d+\.)\s+", block):
-            lines = block.split("\n")
-            new_lines = []
-            for line in lines:
-                lm = re.match(r"^(\s*(?:[-*+]|\d+\.)\s+)(.*)$", line)
-                if lm:
-                    new_lines.append(lm.group(1) + translate_text(lm.group(2), source_lang, target_lang))
-                else:
-                    new_lines.append(translate_text(line, source_lang, target_lang) if line.strip() else line)
-            out_blocks.append("\n".join(new_lines))
-            continue
-        out_blocks.append(translate_text(block, source_lang, target_lang))
+    provider = get_active_provider()
+    # Prefer bulk chunk translation for large bodies (faster + progress)
+    if len(protected) > 8000:
+        max_q = 4500 if provider == "google" else 450
+        chunks = _iter_chunks(protected, max_q)
+        total = max(len(chunks), 1)
+        if record_id:
+            progress_log(
+                record_id,
+                f"大文档分段翻译：共 {total} 段 · 引擎={provider} · 约 {len(protected)} 字符"
+                + ("（免费引擎较慢，请耐心等待）" if provider == "mymemory" else ""),
+            )
 
-    result = "".join(out_blocks)
+        def _prog(done: int, tot: int) -> None:
+            if record_id:
+                pct = int(done * 100 / tot) if tot else 0
+                progress_log(record_id, f"翻译进度 {done}/{tot}（{pct}%）")
+
+        out: List[str] = []
+        for i, chunk in enumerate(chunks):
+            if not chunk.strip():
+                out.append(chunk)
+            else:
+                out.append(translate_text(chunk, source_lang, target_lang))
+            if (i + 1) % 3 == 0 or i + 1 == total:
+                _prog(i + 1, total)
+        result = "".join(out)
+    else:
+        # Small doc: keep structure-aware block translation
+        blocks = re.split(r"(\n\s*\n)", protected)
+        work = [b for b in blocks if b and not re.fullmatch(r"\n\s*\n", b) and b.strip()]
+        total = max(len(work), 1)
+        done = 0
+        if record_id:
+            progress_log(record_id, f"分段翻译：约 {total} 个文本块 · 引擎={provider}")
+        out_blocks: List[str] = []
+        for block in blocks:
+            if re.fullmatch(r"\n\s*\n", block or "") or not block.strip():
+                out_blocks.append(block)
+                continue
+            m = re.match(r"^(#{1,6}\s+)(.*)$", block.strip(), re.DOTALL)
+            if m:
+                out_blocks.append(m.group(1) + translate_text(m.group(2), source_lang, target_lang))
+            else:
+                out_blocks.append(translate_text(block, source_lang, target_lang))
+            done += 1
+            if record_id and (done % 5 == 0 or done == total):
+                progress_log(record_id, f"翻译进度 {done}/{total}（{int(done * 100 / total)}%）")
+        result = "".join(out_blocks)
+
     for i, fence in enumerate(fences):
         result = result.replace(f"@@FENCE{i}@@", fence)
     return result
@@ -316,8 +346,13 @@ def translate_file_preserve_layout(
             if not text.strip():
                 raise RuntimeError("PDF 未提取到可翻译正文")
             log(f"正文抽取完成，约 {len(text)} 字符，开始分段翻译…")
+            if len(text) > 100_000:
+                log(
+                    f"文档较大（{len(text)} 字符），翻译可能需要数分钟；"
+                    "建议配置 GOOGLE_TRANSLATE_API_KEY 以加速"
+                )
             md = _layout_text_to_markdown(text)
-            translated = translate_markdown(md, source_lang, target_lang)
+            translated = translate_markdown(md, source_lang, target_lang, record_id=record_id)
             log("分段翻译完成，正在生成目标格式…")
             # write md then convert
             md_path = output_dir / f"{base_name}_translated.md"

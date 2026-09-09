@@ -171,8 +171,41 @@ def _translate_once(text: str, source: str, target: str, provider: str) -> str:
     return _mymemory_translate(text, source, target)
 
 
-def translate_text(text: str, source_lang: str, target_lang: str) -> str:
-    """Translate a single string. Splits long text into chunks."""
+def _iter_chunks(text: str, max_q: int) -> List[str]:
+    """Split text into API-sized chunks, preferring paragraph boundaries."""
+    text = text.replace("\r\n", "\n")
+    if len(text) <= max_q:
+        return [text] if text else []
+    parts = re.split(r"(\n\n+)", text)
+    chunks: List[str] = []
+    buf = ""
+    for part in parts:
+        if len(buf) + len(part) <= max_q:
+            buf += part
+            continue
+        if buf.strip():
+            chunks.append(buf)
+        if len(part) <= max_q:
+            buf = part
+        else:
+            for i in range(0, len(part), max_q):
+                chunks.append(part[i : i + max_q])
+            buf = ""
+    if buf:
+        chunks.append(buf)
+    return chunks
+
+
+def translate_text(
+    text: str,
+    source_lang: str,
+    target_lang: str,
+    on_progress=None,
+) -> str:
+    """
+    Translate a string. Splits long text into chunks.
+    on_progress(done: int, total: int) optional callback.
+    """
     source = normalize_lang(source_lang)
     target = normalize_lang(target_lang)
     if source == target and source != "auto":
@@ -180,44 +213,28 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> str:
 
     provider = _provider_name()
     max_q = _GOOGLE_MAX_Q if provider == "google" else _MYMEMORY_MAX_Q
-
     text = text.replace("\r\n", "\n")
-    if len(text) <= max_q:
-        try:
-            return _translate_once(text, source, target, provider)
-        except Exception as e:
-            logger.warning("translate chunk failed: %s", e)
-            return text
+    chunks = _iter_chunks(text, max_q)
+    if not chunks:
+        return text
 
-    parts = re.split(r"(\n\n+)", text)
+    total = len(chunks)
     out: List[str] = []
-    buf = ""
-    for part in parts:
-        if len(buf) + len(part) <= max_q:
-            buf += part
-            continue
-        if buf.strip():
-            try:
-                out.append(_translate_once(buf, source, target, provider))
-            except Exception:
-                out.append(buf)
-            time.sleep(0.05 if provider == "google" else 0.15)
-        if len(part) <= max_q:
-            buf = part
+    for i, chunk in enumerate(chunks):
+        if not chunk.strip():
+            out.append(chunk)
         else:
-            for i in range(0, len(part), max_q):
-                chunk = part[i : i + max_q]
-                try:
-                    out.append(_translate_once(chunk, source, target, provider))
-                except Exception:
-                    out.append(chunk)
-                time.sleep(0.05 if provider == "google" else 0.15)
-            buf = ""
-    if buf:
-        try:
-            out.append(_translate_once(buf, source, target, provider))
-        except Exception:
-            out.append(buf)
+            try:
+                out.append(_translate_once(chunk, source, target, provider))
+            except Exception as e:
+                logger.warning("translate chunk %s/%s failed: %s", i + 1, total, e)
+                out.append(chunk)
+            time.sleep(0.04 if provider == "google" else 0.12)
+        if on_progress and ((i + 1) % 5 == 0 or i + 1 == total):
+            try:
+                on_progress(i + 1, total)
+            except Exception:
+                pass
     return "".join(out)
 
 
