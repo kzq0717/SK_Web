@@ -2,7 +2,7 @@ import asyncio
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -90,20 +90,26 @@ async def upload_file(
 
 
 @router.post("/pay", response_model=PayResponse)
-async def mock_pay(payload: PayRequest, db: Session = Depends(get_db)):
+async def mock_pay(
+    payload: PayRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     """
-    支付 / 开始转换接口。
+    支付 / 开始转换。使用 BackgroundTasks，避免 asyncio.create_task 不执行。
+    """
+    from app.core.progress import progress_clear, progress_log
 
-    - PAYMENT_ENABLED=true：模拟支付成功后触发转换（生产可替换为微信/支付宝回调）
-    - PAYMENT_ENABLED=false：跳过支付，直接标记并开始转换（便于本地调试）
-    """
     record = service.mark_paid(db, payload.record_id)
     if not record:
         raise HTTPException(status_code=404, detail="记录不存在")
 
-    status_val = record.status.value if hasattr(record.status, "value") else str(record.status)
-    if status_val in ("paid", "pending", "processing"):
-        _spawn(_run_conversion_task(payload.record_id))
+    progress_clear(payload.record_id)
+    progress_log(payload.record_id, "已接收开始指令")
+    service.mark_processing(db, payload.record_id)
+    progress_log(payload.record_id, "状态 → processing，提交 BackgroundTasks…")
+    background_tasks.add_task(_run_conversion_task_sync, payload.record_id)
+    progress_log(payload.record_id, "BackgroundTasks 已注册")
 
     payment_required = bool(settings.PAYMENT_ENABLED)
     msg = (
@@ -167,27 +173,22 @@ def download_result(record_id: str, db: Session = Depends(get_db)):
     )
 
 
-async def _run_conversion_task(record_id: str):
-    """
-    真实转换任务：源文件 → Markdown → 目标格式。
-    使用 pandoc / pdftotext / pypdf。
-    生产环境建议迁移至 Celery / ARQ 等任务队列。
-    """
+
+
+def _run_conversion_task_sync(record_id: str) -> None:
+    """BackgroundTasks worker: pure sync conversion."""
     from app.db.session import SessionLocal
     from app.modules.convert.converter import convert_file
-    from app.core.progress import progress_clear, progress_log
+    from app.core.progress import progress_log
 
+    progress_log(record_id, "convert worker 线程启动")
     db = SessionLocal()
-    progress_clear(record_id)
-    progress_log(record_id, "转换任务已启动 · 初始化引擎")
-    logger.info("conversion task start record_id=%s", record_id)
     try:
         service.mark_processing(db, record_id)
-        await asyncio.sleep(0.3)
-
+        progress_log(record_id, "状态 → processing")
         record = service.get_record(db, record_id)
         if not record:
-            logger.error("conversion task: record not found %s", record_id)
+            progress_log(record_id, "错误：记录不存在")
             return
 
         src_dir = Path(settings.STORAGE_ROOT) / record.stored_path
@@ -205,8 +206,7 @@ async def _run_conversion_task(record_id: str):
         else:
             progress_log(record_id, "通用管线：中间格式解析中…")
 
-        result_path, preview, scanned, warning = await asyncio.to_thread(
-            convert_file,
+        result_path, preview, scanned, warning = convert_file(
             src_file,
             record.source_format or "unknown",
             record.target_format,
@@ -217,11 +217,6 @@ async def _run_conversion_task(record_id: str):
             record_id,
             f"转换完成 · 输出 {result_path.name} · {result_path.stat().st_size if result_path.exists() else 0} bytes",
         )
-        if scanned:
-            progress_log(record_id, "检测到扫描件路径 / OCR 已处理")
-        if warning:
-            progress_log(record_id, f"提示：{warning[:120]}")
-
         service.complete_conversion(
             db=db,
             record_id=record_id,
@@ -235,6 +230,9 @@ async def _run_conversion_task(record_id: str):
     except Exception as e:
         logger.exception("conversion failed record_id=%s error=%s", record_id, e)
         progress_log(record_id, f"转换失败：{e}")
-        service.fail_conversion(db, record_id, str(e))
+        try:
+            service.fail_conversion(db, record_id, str(e))
+        except Exception:
+            pass
     finally:
         db.close()

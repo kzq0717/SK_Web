@@ -1,7 +1,7 @@
-import asyncio
+import logging
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -19,15 +19,7 @@ from app.modules.translate.schemas import (
 
 router = APIRouter(prefix="/translate", tags=["translate"])
 settings = get_settings()
-
-# Prevent asyncio.create_task from being garbage-collected mid-flight
-_bg_tasks: set[asyncio.Task] = set()
-
-
-def _spawn(coro) -> None:
-    task = asyncio.create_task(coro)
-    _bg_tasks.add(task)
-    task.add_done_callback(_bg_tasks.discard)
+logger = logging.getLogger(__name__)
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".doc", ".md", ".markdown", ".txt", ".html", ".htm"}
 MAX_SIZE = 50 * 1024 * 1024
@@ -88,28 +80,31 @@ async def upload_file(
 
 
 @router.post("/pay", response_model=TranslatePayResponse)
-async def mock_pay(payload: TranslatePayRequest, db: Session = Depends(get_db)):
+async def mock_pay(
+    payload: TranslatePayRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     """
-    支付 / 开始翻译。PAYMENT_ENABLED=false 时跳过支付直接开始。
+    支付 / 开始翻译。使用 FastAPI BackgroundTasks 在响应后执行，避免 create_task 不调度。
     """
     record = service.mark_paid(db, payload.record_id)
     if not record:
         raise HTTPException(status_code=404, detail="记录不存在")
 
-    status_val = record.status.value if hasattr(record.status, "value") else str(record.status)
-    # Start job when paid or still pending (debug re-entry)
-    if status_val in ("paid", "pending", "processing"):
-        if status_val == "pending":
-            service.mark_paid(db, payload.record_id)
-        progress_clear(payload.record_id)
-        progress_log(payload.record_id, "已接收开始指令，调度翻译任务…")
-        _spawn(_run_translate_task(payload.record_id))
-        progress_log(payload.record_id, "后台任务已入队（spawn ok）")
+    progress_clear(payload.record_id)
+    progress_log(payload.record_id, "已接收开始指令")
+    # Mark processing immediately so UI leaves "paid"
+    service.mark_processing(db, payload.record_id)
+    progress_log(payload.record_id, "状态 → processing，提交 BackgroundTasks…")
+
+    background_tasks.add_task(_run_translate_task_sync, payload.record_id)
+    progress_log(payload.record_id, "BackgroundTasks 已注册（将在响应后执行）")
 
     payment_required = bool(settings.PAYMENT_ENABLED)
     return TranslatePayResponse(
         record_id=record.record_id,
-        status=status_val,
+        status="processing",
         amount=0.0 if not payment_required else record.amount,
         payment_required=payment_required,
         message=(
@@ -151,7 +146,8 @@ def download_result(record_id: str, db: Session = Depends(get_db)):
     record = service.get_record(db, record_id)
     if not record:
         raise HTTPException(status_code=404, detail="记录不存在")
-    if record.status != TranslateStatus.SUCCESS:
+    status_val = record.status.value if hasattr(record.status, "value") else str(record.status)
+    if status_val != "success":
         raise HTTPException(status_code=400, detail="翻译尚未完成")
     path = service.get_result_file_path(record)
     if not path or not path.exists():
@@ -163,17 +159,22 @@ def download_result(record_id: str, db: Session = Depends(get_db)):
     )
 
 
-async def _run_translate_task(record_id: str):
-    from app.db.session import SessionLocal
-    from app.modules.translate.layout import translate_file_preserve_layout
+def _run_translate_task_sync(record_id: str) -> None:
+    """
+    Synchronous worker for BackgroundTasks (runs in threadpool after response).
+    """
+    progress_log(record_id, "worker 线程已启动")
+    try:
+        from app.db.session import SessionLocal
+        from app.modules.translate.layout import translate_file_preserve_layout
+    except Exception as e:
+        progress_log(record_id, f"导入失败：{e}")
+        logger.exception("translate import failed")
+        return
 
-    progress_log(record_id, "翻译 worker 已进入 _run_translate_task")
     db = SessionLocal()
     try:
-        service.mark_processing(db, record_id)
-        progress_log(record_id, "状态 → processing")
-        await asyncio.sleep(0.2)
-
+        progress_log(record_id, "已连接数据库，加载记录…")
         record = service.get_record(db, record_id)
         if not record:
             progress_log(record_id, "错误：数据库中无此 record")
@@ -181,20 +182,20 @@ async def _run_translate_task(record_id: str):
 
         src_dir = Path(settings.STORAGE_ROOT) / record.stored_path
         src_file = src_dir / record.original_filename
-        progress_log(record_id, f"源路径检查：{src_file}")
+        progress_log(record_id, f"源文件：{src_file}")
         if not src_file.exists():
             raise FileNotFoundError(f"源文件不存在: {src_file}")
 
         base = Path(record.original_filename).stem
+        src_fmt = (record.source_format or Path(record.original_filename).suffix.lstrip(".") or "txt").lower()
         progress_log(
             record_id,
             f"开始翻译 {record.original_filename} · {record.source_lang}→{record.target_lang} → {record.target_format}",
         )
 
-        result_path, preview = await asyncio.to_thread(
-            translate_file_preserve_layout,
+        result_path, preview = translate_file_preserve_layout(
             src_file,
-            record.source_format or "txt",
+            src_fmt,
             record.source_lang,
             record.target_lang,
             record.target_format,
@@ -212,6 +213,7 @@ async def _run_translate_task(record_id: str):
             preview_text=preview,
         )
     except Exception as e:
+        logger.exception("translate failed %s", record_id)
         progress_log(record_id, f"翻译失败：{type(e).__name__}: {e}")
         try:
             service.fail_translation(db, record_id, str(e))
