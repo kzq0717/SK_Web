@@ -608,39 +608,116 @@ def _translate_pdf_as_tables(
 ) -> Tuple[Optional[str], str]:
     """
     Extract PDF tables, translate cells, rebuild HTML tables.
-    Returns (html, preview) or (None, "") if no usable tables.
+    - Merge same-width tables across pages into one continuous table
+    - Cache unique cell text so repeated cells are translated once
+    - Always translate description columns (not only status)
     """
     try:
         import pdfplumber
     except ImportError:
         return None, ""
 
+    from app.core.progress import progress_log
+    from app.modules.translate.translator import get_active_provider
+
     def _log(msg: str) -> None:
+        logger.info(msg)
         if log:
             log(msg)
-        else:
-            logger.info(msg)
+        elif record_id:
+            progress_log(record_id, msg)
 
     all_tables: list[list[list[str]]] = []
     with pdfplumber.open(str(src)) as pdf:
-        for pi, page in enumerate(pdf.pages):
-            extracted = page.extract_tables() or []
-            for t in extracted:
+        for page in pdf.pages:
+            for t in page.extract_tables() or []:
                 norm = _normalize_table(t)
                 if not norm or len(norm) < 2:
                     continue
-                cols = max(len(r) for r in norm)
-                if cols < 3:
+                if max(len(r) for r in norm) < 3:
                     continue
                 all_tables.append(norm)
 
     if not all_tables:
         return None, ""
 
-    total_cells = sum(len(r) * len(r[0]) for r in all_tables if r)
-    _log(f"检测到 {len(all_tables)} 个表格，约 {total_cells} 单元格，按表格结构翻译…")
+    # Merge cross-page tables with the same column count (one logical table)
+    widths = {len(t[0]) for t in all_tables if t}
+    if len(all_tables) > 1 and len(widths) == 1:
+        merged = [list(r) for r in all_tables[0]]
+        for t in all_tables[1:]:
+            # drop repeated header-like first row if step/id pattern continues
+            start = 0
+            if t and merged and len(t[0]) == len(merged[0]):
+                # if first data col looks like continuation of step numbers, skip nothing
+                start = 0
+            merged.extend(list(r) for r in t[start:])
+        all_tables = [merged]
+        _log(f"跨页表格已合并为 1 张（共 {len(merged)} 行）")
+    else:
+        _log(f"检测到 {len(all_tables)} 张表格")
 
-    done = 0
+    # Collect unique texts that need API translation
+    cache: dict[str, str] = {}
+    to_translate: list[str] = []
+    for table in all_tables:
+        for row in table:
+            for cell in row:
+                if not cell or not cell.strip():
+                    continue
+                if _map_status(cell, target_lang) is not None:
+                    continue
+                if _skip_cell_translate(cell):
+                    continue
+                if cell not in cache:
+                    cache[cell] = ""  # placeholder
+                    to_translate.append(cell)
+
+    provider = get_active_provider()
+    # Prefer explicit English source for ASCII-heavy test reports
+    src_lang = source_lang
+    if (source_lang or "auto").lower() in ("auto", "autodetect", ""):
+        sample = " ".join(to_translate[:5])
+        ascii_ratio = (sum(1 for ch in sample if ord(ch) < 128) / max(len(sample), 1))
+        if ascii_ratio > 0.85:
+            src_lang = "en"
+            _log("源语言自动判定为 en（英文测试记录）")
+
+    _log(
+        f"需翻译唯一单元格 {len(to_translate)} 个 · 引擎={provider} · "
+        f"{src_lang}→{target_lang}"
+    )
+
+    for i, text in enumerate(to_translate):
+        try:
+            result = translate_text(text, src_lang, target_lang)
+            # If provider returned identical long text, retry with forced en
+            if (
+                result.strip() == text.strip()
+                and len(text) > 15
+                and src_lang != "en"
+            ):
+                result = translate_text(text, "en", target_lang)
+            if result.strip() == text.strip() and len(text) > 15:
+                _log(f"警告：单元格可能未译成功（仍为原文）: {text[:40]}…")
+            cache[text] = result
+        except Exception as e:
+            logger.warning("cell translate failed: %s", e)
+            _log(f"单元格翻译失败，保留原文: {type(e).__name__}")
+            cache[text] = text
+        if (i + 1) % 5 == 0 or i + 1 == len(to_translate):
+            _log(f"翻译进度 {i + 1}/{len(to_translate)}")
+
+    def tr_cell(cell: str) -> str:
+        if not cell or not str(cell).strip():
+            return cell or ""
+        status = _map_status(cell, target_lang)
+        if status is not None:
+            return status
+        if _skip_cell_translate(cell):
+            return cell
+        return cache.get(cell, cell)
+
     html_parts: list[str] = [
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\">",
         "<style>table{border-collapse:collapse;width:100%;font-size:12px;margin-bottom:16px}",
@@ -650,35 +727,20 @@ def _translate_pdf_as_tables(
     preview_lines: list[str] = []
 
     for ti, table in enumerate(all_tables):
-        html_parts.append(f"<h3>Table {ti + 1}</h3>")
+        if len(all_tables) > 1:
+            html_parts.append(f"<h3>表 {ti + 1}</h3>")
         html_parts.append("<table>")
         for ri, row in enumerate(table):
             html_parts.append("<tr>")
-            tag = "th" if ri == 0 else "td"
             for cell in row:
-                status = _map_status(cell, target_lang)
-                if status is not None:
-                    translated = status
-                elif _skip_cell_translate(cell):
-                    translated = cell
-                else:
-                    translated = translate_text(cell, source_lang, target_lang)
-                done += 1
-                if record_id and done % 10 == 0:
-                    from app.core.progress import progress_log
-
-                    progress_log(record_id, f"表格单元格翻译进度 {done}/{total_cells}")
-                html_parts.append(f"<{tag}>{_esc(translated)}</{tag}>")
-                if ri < 3:
-                    preview_lines.append(translated[:80])
+                translated = tr_cell(cell)
+                html_parts.append(f"<td>{_esc(translated)}</td>")
+                if ri < 2:
+                    preview_lines.append(translated[:100])
             html_parts.append("</tr>")
         html_parts.append("</table>")
 
-    if record_id:
-        from app.core.progress import progress_log
-
-        progress_log(record_id, f"表格单元格翻译完成 {done}/{total_cells}")
-
+    _log("表格翻译完成，组装输出…")
     html_parts.append("</body></html>")
     return "\n".join(html_parts), "\n".join(preview_lines)[:8000]
 
