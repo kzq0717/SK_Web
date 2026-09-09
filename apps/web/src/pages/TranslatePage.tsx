@@ -245,7 +245,7 @@ export default function TranslatePage() {
           </div>
 
           <button className="btn-primary" onClick={start} disabled={step === 'paying'}>
-            {step === 'paying' ? '处理中…' : '支付并开始翻译'}
+            {step === 'paying' ? '处理中…' : '开始翻译'}
           </button>
         </section>
       )}
