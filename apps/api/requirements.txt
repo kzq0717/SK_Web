@@ -16,3 +16,4 @@ Pillow>=10.0.0
 beautifulsoup4>=4.12.0
 # System tools: pandoc (required for best DOCX/HTML/PDF), pdftotext, pdfinfo, pdftohtml
 # PDF engine (optional): lualatex / xelatex / pdflatex
+reportlab>=4.0.0
