@@ -196,13 +196,29 @@ _SCAN_CHARS_PER_PAGE = 40
 
 def extract_embedded_text(file_path: Path, max_pages: int = 5) -> str:
     """Extract existing text layer from first N pages."""
-    code, out, _ = _run(
-        ["pdftotext", "-f", "1", "-l", str(max_pages), "-enc", "UTF-8", str(file_path), "-"],
-        timeout=60,
-    )
-    if code == 0:
-        return out or ""
-    return ""
+    if _which("pdftotext"):
+        code, out, _ = _run(
+            ["pdftotext", "-f", "1", "-l", str(max_pages), "-enc", "UTF-8", str(file_path), "-"],
+            timeout=60,
+        )
+        if code == 0 and (out or "").strip():
+            return out or ""
+
+    # Python fallback (Windows without Poppler)
+    try:
+        from pypdf import PdfReader
+
+        reader = PdfReader(str(file_path))
+        parts = []
+        for i, page in enumerate(reader.pages[: max(1, max_pages)]):
+            try:
+                parts.append(page.extract_text() or "")
+            except Exception:
+                pass
+        return "\n".join(parts)
+    except Exception as e:
+        logger.warning("extract_embedded_text fallback failed: %s", e)
+        return ""
 
 
 def is_scanned_pdf(file_path: Path) -> bool:
@@ -421,14 +437,74 @@ def _table_to_markdown(table: list) -> str:
     return "\n".join(lines)
 
 
+def _pdf_to_text_pypdf(src: Path) -> str:
+    """Pure-Python text extract (works on Windows without Poppler)."""
+    try:
+        from pypdf import PdfReader
+
+        reader = PdfReader(str(src))
+        parts: list[str] = []
+        for i, page in enumerate(reader.pages, start=1):
+            try:
+                t = page.extract_text() or ""
+            except Exception as e:
+                logger.warning("pypdf page %s extract failed: %s", i, e)
+                t = ""
+            if t.strip():
+                parts.append(t.strip())
+        return "\n\n".join(parts)
+    except Exception as e:
+        logger.warning("pypdf text extract failed: %s", e)
+        return ""
+
+
+def _pdf_to_text_pdfplumber(src: Path) -> str:
+    try:
+        import pdfplumber
+    except ImportError:
+        return ""
+    parts: list[str] = []
+    try:
+        with pdfplumber.open(str(src)) as pdf:
+            for page in pdf.pages:
+                t = page.extract_text(layout=True) or page.extract_text() or ""
+                if t.strip():
+                    parts.append(t.strip())
+        return "\n\n".join(parts)
+    except Exception as e:
+        logger.warning("pdfplumber text extract failed: %s", e)
+        return ""
+
+
 def _pdf_to_text_layout(src: Path) -> str:
-    code, out, err = _run(
-        ["pdftotext", "-layout", "-enc", "UTF-8", str(src), "-"],
-        timeout=120,
-    )
-    if code == 0 and out.strip():
-        return out
-    logger.warning("pdftotext -layout failed: %s", err[:300] if err else "")
+    """
+    Extract text from PDF.
+    Order: pdftotext (Poppler) → pdfplumber → pypdf.
+    Last two work on Windows without installing Poppler.
+    """
+    if _which("pdftotext"):
+        code, out, err = _run(
+            ["pdftotext", "-layout", "-enc", "UTF-8", str(src), "-"],
+            timeout=120,
+        )
+        if code == 0 and out.strip():
+            logger.info("text extract via pdftotext chars=%s", len(out))
+            return out
+        logger.warning("pdftotext -layout failed: %s", (err or "")[:300])
+    else:
+        logger.info("pdftotext not in PATH; using Python extractors")
+
+    text = _pdf_to_text_pdfplumber(src)
+    if text.strip():
+        logger.info("text extract via pdfplumber chars=%s", len(text))
+        return text
+
+    text = _pdf_to_text_pypdf(src)
+    if text.strip():
+        logger.info("text extract via pypdf chars=%s", len(text))
+        return text
+
+    logger.warning("all PDF text extractors returned empty for %s", src.name)
     return ""
 
 
@@ -594,21 +670,10 @@ def pdf_to_intermediate(
             md = _layout_text_to_markdown(text)
             if tables_md:
                 md = md.rstrip() + "\n\n## Extracted Tables\n" + tables_md
-            logger.info("fallback pdftotext chars=%s", len(md))
+            logger.info("fallback text extract chars=%s", len(md))
             return md, "markdown", scanned, warning
 
-        pandoc_bin = _resolve_pandoc()
-        if pandoc_bin:
-            code, out, err = _run(
-                [pandoc_bin, str(src), "-t", "markdown", "--wrap=none"],
-                timeout=120,
-            )
-            if code == 0 and out.strip():
-                logger.info("pandoc pdf→md chars=%s", len(out))
-                return out, "markdown", scanned, warning
-        else:
-            err = "pandoc not found"
-
+        # Pandoc cannot read PDF as input — do not call it for PDF→text.
         if not scanned:
             try:
                 ocr_text, ocr_note = ocr_pdf_to_text(src)
@@ -616,9 +681,15 @@ def pdf_to_intermediate(
                 return ocr_text, "markdown", True, ocr_note
             except Exception as e:
                 logger.warning("last-resort OCR failed: %s", e)
+                ocr_err = str(e)
+        else:
+            ocr_err = "already tried OCR"
 
         raise RuntimeError(
-            f"PDF extraction failed (pdftohtml/pdftotext/pandoc/ocr): {err[:400] if err else 'unknown'}"
+            "PDF 文本提取失败：未得到可用正文。"
+            "请确认已 pip install pypdf pdfplumber；"
+            "若为扫描件请安装 Tesseract 与 Poppler(pdftoppm)。"
+            f" 详情: {ocr_err[:300]}"
         )
 
 
