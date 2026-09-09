@@ -262,8 +262,8 @@ def _html_to_pdf_reportlab(html: str, output_path: Path) -> Path:
     cell_style = ParagraphStyle(
         "Cell",
         parent=styles["Normal"],
-        fontSize=7,
-        leading=9,
+        fontSize=6,
+        leading=7.5,
         wordWrap="CJK",
     )
     # Prefer fonts that support CJK if present on system
@@ -303,20 +303,29 @@ def _html_to_pdf_reportlab(html: str, output_path: Path) -> Path:
                 continue
             ncols = max(len(r) for r in data)
             data = [r + [cell_para("")] * (ncols - len(r)) for r in data]
-            col_w = (page_size[0] - 30 * mm) / max(ncols, 1)
-            t = Table(data, colWidths=[col_w] * ncols, repeatRows=1)
+            usable = page_size[0] - 24 * mm
+            # Prefer wider text columns for typical 9-col test reports
+            if ncols >= 9:
+                weights = [1.5, 0.6, 0.4, 2.2, 2.0, 2.0, 0.6, 0.9, 0.5] + [1.0] * (ncols - 9)
+            elif ncols >= 5:
+                weights = [1.2, 0.6] + [1.5] * (ncols - 3) + [0.6]
+            else:
+                weights = [1.0] * ncols
+            wsum = sum(weights[:ncols]) or 1
+            col_widths = [usable * (w / wsum) for w in weights[:ncols]]
+            t = Table(data, colWidths=col_widths, repeatRows=1)
             t.setStyle(
                 TableStyle(
                     [
                         ("FONTNAME", (0, 0), (-1, -1), font_name),
-                        ("FONTSIZE", (0, 0), (-1, -1), 7),
-                        ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+                        ("FONTSIZE", (0, 0), (-1, -1), 6),
+                        ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
                         ("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.9, 0.95, 1)),
                         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                        ("LEFTPADDING", (0, 0), (-1, -1), 3),
-                        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
-                        ("TOPPADDING", (0, 0), (-1, -1), 2),
-                        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+                        ("TOPPADDING", (0, 0), (-1, -1), 1),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
                     ]
                 )
             )
@@ -491,44 +500,102 @@ def html_to_target(html: str, target_format: str, output_path: Path) -> Path:
         tpath.unlink(missing_ok=True)
 
 
+_STATUS_ZH = {
+    "passed": "通过",
+    "failed": "失败",
+    "fail": "失败",
+    "false": "否",
+    "true": "是",
+    "ok": "正常",
+    "n/a": "不适用",
+    "na": "不适用",
+}
+
+
 def _skip_cell_translate(text: str) -> bool:
+    """Skip pure numbers / case IDs; status words handled by _map_status."""
     s = (text or "").strip()
     if not s:
         return True
-    if re.fullmatch(
-        r"(Passed|Failed|FAIL|FALSE|TRUE|OK|N/A|NA|\d+|DES-TC-\d+[\w\-]*)",
-        s,
-        flags=re.I,
-    ):
+    if re.fullmatch(r"DES-TC-\d+[\w\-]*", s, flags=re.I):
         return True
     if re.fullmatch(r"[\d\.\-\s:%]+", s):
         return True
     return False
 
 
+def _map_status(text: str, target_lang: str) -> Optional[str]:
+    """Return localized status if cell is a known token; else None."""
+    s = (text or "").strip()
+    if not s:
+        return ""
+    key = s.lower()
+    if key in _STATUS_ZH:
+        if (target_lang or "").lower().startswith("zh"):
+            return _STATUS_ZH[key]
+        return s
+    return None
+
+
 def _normalize_table(raw: list) -> list[list[str]]:
-    """Fill forward empty cells in first columns (merged-cell artifacts)."""
+    """
+    Repair pdfplumber merged-cell artifacts:
+    - Status column often dumps all 'Passed' into row0 → split one value per row
+    - Forward-fill only test-id (col 0), never multi-line status blobs
+    """
     if not raw:
         return []
     width = max(len(r) for r in raw if r)
     rows: list[list[str]] = []
-    prev = [""] * width
     for r in raw:
         cells = [("" if c is None else str(c).replace("\r", "").strip()) for c in (r or [])]
         cells += [""] * (width - len(cells))
-        # forward-fill short ids / status from previous row when empty
-        for i in range(min(3, width)):
-            if not cells[i] and prev[i]:
-                cells[i] = prev[i]
-        # collapse multi-line "Passed\nPassed..." in one cell to single token
-        for i, c in enumerate(cells):
-            lines = [ln.strip() for ln in c.split("\n") if ln.strip()]
-            if lines and all(ln == lines[0] for ln in lines) and len(lines) > 1:
-                cells[i] = lines[0]
-            elif len(lines) > 1:
-                cells[i] = "\n".join(lines)
         rows.append(cells)
-        prev = cells
+
+    for col_idx in range(width):
+        first = rows[0][col_idx] if rows else ""
+        if not first or "\n" not in first:
+            continue
+        lines = [ln.strip() for ln in first.split("\n") if ln.strip()]
+        if len(lines) < 2:
+            continue
+        empty_tail = sum(1 for r in rows[1:] if not (r[col_idx] or "").strip())
+        if empty_tail >= max(1, len(rows) // 2):
+            for i in range(len(rows)):
+                if i < len(lines):
+                    rows[i][col_idx] = lines[i]
+                elif not rows[i][col_idx]:
+                    tok = lines[-1]
+                    rows[i][col_idx] = (
+                        tok
+                        if re.fullmatch(r"(Passed|Failed|FALSE|TRUE|OK)", tok, re.I)
+                        else ""
+                    )
+
+    for r in rows:
+        for i, c in enumerate(r):
+            lines = [ln.strip() for ln in c.split("\n") if ln.strip()]
+            if len(lines) > 1 and all(ln == lines[0] for ln in lines):
+                r[i] = lines[0]
+            if re.search(r"uppa/|Sssheudtdow", c, re.I):
+                cleaned = [ln for ln in lines if not re.search(r"uppa/|Sssheudtdow", ln, re.I)]
+                if cleaned and all(
+                    re.fullmatch(r"(Passed|Failed|FALSE|TRUE|OK|通过|失败)", x, re.I)
+                    for x in cleaned
+                ):
+                    r[i] = cleaned[0]
+                else:
+                    r[i] = cleaned[0] if len(cleaned) == 1 else "\n".join(cleaned[:3])
+
+    if width >= 1:
+        last_id = ""
+        for r in rows:
+            if r[0].strip():
+                r[0] = r[0].split("\n")[0].strip()
+                last_id = r[0]
+            elif last_id:
+                r[0] = last_id
+
     return rows
 
 
@@ -589,7 +656,10 @@ def _translate_pdf_as_tables(
             html_parts.append("<tr>")
             tag = "th" if ri == 0 else "td"
             for cell in row:
-                if _skip_cell_translate(cell):
+                status = _map_status(cell, target_lang)
+                if status is not None:
+                    translated = status
+                elif _skip_cell_translate(cell):
                     translated = cell
                 else:
                     translated = translate_text(cell, source_lang, target_lang)
