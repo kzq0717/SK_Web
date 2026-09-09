@@ -239,15 +239,216 @@ def translate_markdown(
     return result
 
 
+def _html_to_pdf_reportlab(html: str, output_path: Path) -> Path:
+    """Build PDF from HTML tables/paragraphs using reportlab (no LaTeX)."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import (
+        SimpleDocTemplate,
+        Table,
+        TableStyle,
+        Paragraph,
+        Spacer,
+        PageBreak,
+    )
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    output_path = output_path.with_suffix(".pdf")
+    soup = BeautifulSoup(html, "html.parser")
+    styles = getSampleStyleSheet()
+    cell_style = ParagraphStyle(
+        "Cell",
+        parent=styles["Normal"],
+        fontSize=7,
+        leading=9,
+        wordWrap="CJK",
+    )
+    # Prefer fonts that support CJK if present on system
+    font_name = "Helvetica"
+    for fp in (
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "C:\\Windows\\Fonts\\msyh.ttc",
+        "C:\\Windows\\Fonts\\simsun.ttc",
+        "C:\\Windows\\Fonts\\arial.ttf",
+    ):
+        try:
+            if Path(fp).is_file():
+                pdfmetrics.registerFont(TTFont("SKBody", fp))
+                font_name = "SKBody"
+                cell_style.fontName = font_name
+                break
+        except Exception:
+            continue
+
+    story = []
+    page_size = landscape(A4)
+
+    def cell_para(text: str) -> Paragraph:
+        t = (text or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        t = t.replace("\n", "<br/>")
+        return Paragraph(t, cell_style)
+
+    tables = soup.find_all("table")
+    if tables:
+        for ti, table in enumerate(tables):
+            data = []
+            for tr in table.find_all("tr"):
+                cells = tr.find_all(["td", "th"])
+                data.append([cell_para(c.get_text("\n", strip=True)) for c in cells])
+            if not data:
+                continue
+            ncols = max(len(r) for r in data)
+            data = [r + [cell_para("")] * (ncols - len(r)) for r in data]
+            col_w = (page_size[0] - 30 * mm) / max(ncols, 1)
+            t = Table(data, colWidths=[col_w] * ncols, repeatRows=1)
+            t.setStyle(
+                TableStyle(
+                    [
+                        ("FONTNAME", (0, 0), (-1, -1), font_name),
+                        ("FONTSIZE", (0, 0), (-1, -1), 7),
+                        ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+                        ("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.9, 0.95, 1)),
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                        ("TOPPADDING", (0, 0), (-1, -1), 2),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                    ]
+                )
+            )
+            story.append(t)
+            story.append(Spacer(1, 8 * mm))
+    else:
+        body = soup.get_text("\n")
+        for para in body.split("\n"):
+            if para.strip():
+                story.append(cell_para(para.strip()))
+                story.append(Spacer(1, 2 * mm))
+
+    doc = SimpleDocTemplate(
+        str(output_path),
+        pagesize=page_size,
+        leftMargin=12 * mm,
+        rightMargin=12 * mm,
+        topMargin=12 * mm,
+        bottomMargin=12 * mm,
+    )
+    doc.build(story or [Paragraph("(empty)", cell_style)])
+    return output_path
+
+
+def _html_to_docx_tables(html: str, output_path: Path) -> Path:
+    """Prefer native python-docx tables when HTML contains <table>."""
+    from docx import Document
+    from docx.shared import Pt, Cm
+    from docx.oxml.ns import qn
+
+    soup = BeautifulSoup(html, "html.parser")
+    tables = soup.find_all("table")
+    output_path = output_path.with_suffix(".docx")
+    doc = Document()
+    section = doc.sections[0]
+    section.page_width = Cm(29.7)
+    section.page_height = Cm(21.0)
+    section.left_margin = Cm(1.2)
+    section.right_margin = Cm(1.2)
+
+    if not tables:
+        for line in soup.get_text("\n").split("\n"):
+            if line.strip():
+                doc.add_paragraph(line.strip())
+        doc.save(str(output_path))
+        return output_path
+
+    for table in tables:
+        rows = table.find_all("tr")
+        if not rows:
+            continue
+        ncols = max(len(r.find_all(["td", "th"])) for r in rows)
+        if ncols < 1:
+            continue
+        dt = doc.add_table(rows=len(rows), cols=ncols)
+        dt.style = "Table Grid"
+        for ri, tr in enumerate(rows):
+            cells = tr.find_all(["td", "th"])
+            for ci in range(ncols):
+                text = cells[ci].get_text("\n", strip=True) if ci < len(cells) else ""
+                cell = dt.cell(ri, ci)
+                cell.text = text
+                for p in cell.paragraphs:
+                    for run in p.runs:
+                        run.font.size = Pt(8)
+        doc.add_paragraph("")
+    doc.save(str(output_path))
+    return output_path
+
+
 def html_to_target(html: str, target_format: str, output_path: Path) -> Path:
     target_format = target_format.lower()
     if target_format in ("html", "htm"):
         if output_path.suffix.lower() not in (".html", ".htm"):
             output_path = output_path.with_suffix(".html")
         if "<html" not in html.lower():
-            html = f"<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>{html}</body></html>"
+            html = (
+                "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+                "<style>table{border-collapse:collapse;width:100%;font-size:12px}"
+                "td,th{border:1px solid #999;padding:4px;vertical-align:top}"
+                "th{background:#eef}</style></head><body>\n"
+                + html
+                + "\n</body></html>"
+            )
         output_path.write_text(html, encoding="utf-8")
         return output_path
+
+    if target_format == "docx" and "<table" in html.lower():
+        try:
+            return _html_to_docx_tables(html, output_path)
+        except Exception as e:
+            logger.warning("docx table path failed: %s", e)
+
+    if target_format == "pdf":
+        # 1) pandoc + latex if available
+        with tempfile.NamedTemporaryFile("w", suffix=".html", encoding="utf-8", delete=False) as t:
+            t.write(html if "<html" in html.lower() else f"<html><body>{html}</body></html>")
+            tpath = Path(t.name)
+        try:
+            out = output_path.with_suffix(".pdf")
+            engine = None
+            for e in ("lualatex", "xelatex", "pdflatex"):
+                if _run(["which", e], timeout=5)[0] == 0:
+                    engine = e
+                    break
+            if engine:
+                cmd = [
+                    "pandoc",
+                    str(tpath),
+                    "-f",
+                    "html",
+                    "-t",
+                    "pdf",
+                    "-o",
+                    str(out),
+                    f"--pdf-engine={engine}",
+                ]
+                code, _, err = _run(cmd, timeout=180)
+                if code == 0 and out.exists():
+                    return out
+                logger.warning("pandoc pdf failed: %s", (err or "")[:200])
+        finally:
+            tpath.unlink(missing_ok=True)
+        # 2) reportlab (always real PDF)
+        try:
+            return _html_to_pdf_reportlab(html, output_path)
+        except Exception as e:
+            logger.warning("reportlab pdf failed: %s", e)
+            raise RuntimeError(
+                "PDF 导出失败：请安装 LaTeX 或确保 reportlab 可用。"
+                f" 详情: {e}"
+            ) from e
 
     with tempfile.NamedTemporaryFile("w", suffix=".html", encoding="utf-8", delete=False) as t:
         t.write(html)
@@ -271,7 +472,6 @@ def html_to_target(html: str, target_format: str, output_path: Path) -> Path:
                 timeout=90,
             )
             if code != 0:
-                # fallback strip tags
                 text = BeautifulSoup(html, "html.parser").get_text("\n")
                 out.write_text(text, encoding="utf-8")
             return out
@@ -283,30 +483,134 @@ def html_to_target(html: str, target_format: str, output_path: Path) -> Path:
                 timeout=120,
             )
             if code != 0:
-                raise RuntimeError(f"html→docx failed: {err[:400]}")
+                return _html_to_docx_tables(html, output_path)
             return out
 
-        if target_format == "pdf":
-            out = output_path.with_suffix(".pdf")
-            engine = None
-            for e in ("lualatex", "xelatex", "pdflatex"):
-                if _run(["which", e], timeout=5)[0] == 0:
-                    engine = e
-                    break
-            cmd = ["pandoc", str(tpath), "-f", "html", "-t", "pdf", "-o", str(out)]
-            if engine:
-                cmd += [f"--pdf-engine={engine}"]
-            code, _, err = _run(cmd, timeout=180)
-            if code != 0:
-                # fallback html
-                logger.warning("pdf export failed, fallback html: %s", err[:200])
-                return html_to_target(html, "html", output_path)
-            return out
-
-        # default markdown
-        return html_to_target(html, "markdown", output_path)
+        return html_to_target(html, "html", output_path)
     finally:
         tpath.unlink(missing_ok=True)
+
+
+def _skip_cell_translate(text: str) -> bool:
+    s = (text or "").strip()
+    if not s:
+        return True
+    if re.fullmatch(
+        r"(Passed|Failed|FAIL|FALSE|TRUE|OK|N/A|NA|\d+|DES-TC-\d+[\w\-]*)",
+        s,
+        flags=re.I,
+    ):
+        return True
+    if re.fullmatch(r"[\d\.\-\s:%]+", s):
+        return True
+    return False
+
+
+def _normalize_table(raw: list) -> list[list[str]]:
+    """Fill forward empty cells in first columns (merged-cell artifacts)."""
+    if not raw:
+        return []
+    width = max(len(r) for r in raw if r)
+    rows: list[list[str]] = []
+    prev = [""] * width
+    for r in raw:
+        cells = [("" if c is None else str(c).replace("\r", "").strip()) for c in (r or [])]
+        cells += [""] * (width - len(cells))
+        # forward-fill short ids / status from previous row when empty
+        for i in range(min(3, width)):
+            if not cells[i] and prev[i]:
+                cells[i] = prev[i]
+        # collapse multi-line "Passed\nPassed..." in one cell to single token
+        for i, c in enumerate(cells):
+            lines = [ln.strip() for ln in c.split("\n") if ln.strip()]
+            if lines and all(ln == lines[0] for ln in lines) and len(lines) > 1:
+                cells[i] = lines[0]
+            elif len(lines) > 1:
+                cells[i] = "\n".join(lines)
+        rows.append(cells)
+        prev = cells
+    return rows
+
+
+def _translate_pdf_as_tables(
+    src: Path,
+    source_lang: str,
+    target_lang: str,
+    record_id: Optional[str] = None,
+    log=None,
+) -> Tuple[Optional[str], str]:
+    """
+    Extract PDF tables, translate cells, rebuild HTML tables.
+    Returns (html, preview) or (None, "") if no usable tables.
+    """
+    try:
+        import pdfplumber
+    except ImportError:
+        return None, ""
+
+    def _log(msg: str) -> None:
+        if log:
+            log(msg)
+        else:
+            logger.info(msg)
+
+    all_tables: list[list[list[str]]] = []
+    with pdfplumber.open(str(src)) as pdf:
+        for pi, page in enumerate(pdf.pages):
+            extracted = page.extract_tables() or []
+            for t in extracted:
+                norm = _normalize_table(t)
+                if not norm or len(norm) < 2:
+                    continue
+                cols = max(len(r) for r in norm)
+                if cols < 3:
+                    continue
+                all_tables.append(norm)
+
+    if not all_tables:
+        return None, ""
+
+    total_cells = sum(len(r) * len(r[0]) for r in all_tables if r)
+    _log(f"检测到 {len(all_tables)} 个表格，约 {total_cells} 单元格，按表格结构翻译…")
+
+    done = 0
+    html_parts: list[str] = [
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">",
+        "<style>table{border-collapse:collapse;width:100%;font-size:12px;margin-bottom:16px}",
+        "td,th{border:1px solid #666;padding:4px 6px;vertical-align:top;white-space:pre-wrap}",
+        "th{background:#e8f0fe;font-weight:600}</style></head><body>",
+    ]
+    preview_lines: list[str] = []
+
+    for ti, table in enumerate(all_tables):
+        html_parts.append(f"<h3>Table {ti + 1}</h3>")
+        html_parts.append("<table>")
+        for ri, row in enumerate(table):
+            html_parts.append("<tr>")
+            tag = "th" if ri == 0 else "td"
+            for cell in row:
+                if _skip_cell_translate(cell):
+                    translated = cell
+                else:
+                    translated = translate_text(cell, source_lang, target_lang)
+                done += 1
+                if record_id and done % 10 == 0:
+                    from app.core.progress import progress_log
+
+                    progress_log(record_id, f"表格单元格翻译进度 {done}/{total_cells}")
+                html_parts.append(f"<{tag}>{_esc(translated)}</{tag}>")
+                if ri < 3:
+                    preview_lines.append(translated[:80])
+            html_parts.append("</tr>")
+        html_parts.append("</table>")
+
+    if record_id:
+        from app.core.progress import progress_log
+
+        progress_log(record_id, f"表格单元格翻译完成 {done}/{total_cells}")
+
+    html_parts.append("</body></html>")
+    return "\n".join(html_parts), "\n".join(preview_lines)[:8000]
 
 
 def translate_file_preserve_layout(
@@ -336,9 +640,23 @@ def translate_file_preserve_layout(
     fmt = (source_format or "").lower()
     provisional = output_dir / f"{base_name}_translated"
 
-    # PDF: text-first path (avoid thousands of HTML node API calls that hang)
+    # PDF: prefer table structure when detected (test reports, forms, etc.)
     if fmt == "pdf":
-        log("PDF 检测：采用正文抽取翻译路径（避免节点级卡顿）")
+        try:
+            html_tables, preview = _translate_pdf_as_tables(
+                src, source_lang, target_lang, record_id=record_id, log=log
+            )
+            if html_tables:
+                log("表格翻译完成，正在生成目标格式…")
+                result = html_to_target(html_tables, target_format, provisional)
+                if target_format.lower() == "pdf" and result.suffix.lower() != ".pdf":
+                    raise RuntimeError(f"PDF 导出结果异常: {result.name}")
+                log(f"输出完成：{result.name}")
+                return result, preview
+        except Exception as e:
+            log(f"表格路径失败，回退正文翻译：{e}")
+
+        log("PDF 检测：采用正文抽取翻译路径")
         try:
             from app.modules.convert.converter import _pdf_to_text_layout, _layout_text_to_markdown
 
@@ -354,7 +672,6 @@ def translate_file_preserve_layout(
             md = _layout_text_to_markdown(text)
             translated = translate_markdown(md, source_lang, target_lang, record_id=record_id)
             log("分段翻译完成，正在生成目标格式…")
-            # write md then convert
             md_path = output_dir / f"{base_name}_translated.md"
             md_path.write_text(translated, encoding="utf-8")
             if target_format.lower() in ("markdown", "md"):
@@ -363,7 +680,6 @@ def translate_file_preserve_layout(
                 out = provisional.with_suffix(".txt")
                 out.write_text(translated, encoding="utf-8")
                 return out, translated[:8000]
-            # wrap as simple HTML for html_to_target / pandoc
             simple_html = (
                 "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>\n"
                 + "".join(f"<p>{_esc(p)}</p>\n" for p in translated.split("\n\n"))
