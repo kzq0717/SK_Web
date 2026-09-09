@@ -16,9 +16,11 @@ from app.modules.convert.schemas import (
 )
 from app.modules.convert.models import RecordStatus
 from app.core.config import get_settings
+from app.core.logging_config import get_logger
 
 router = APIRouter(prefix="/convert", tags=["convert"])
 settings = get_settings()
+logger = get_logger(__name__)
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".doc", ".md", ".markdown", ".txt", ".html", ".htm"}
 MAX_SIZE = 50 * 1024 * 1024  # 50MB
@@ -49,6 +51,14 @@ async def upload_file(
         filename=file.filename,
         content=content,
         target_format=target_format,
+    )
+    logger.info(
+        "upload ok record_id=%s file=%s pages=%s target=%s scanned=%s",
+        record.record_id,
+        record.original_filename,
+        record.page_count,
+        record.target_format,
+        record.is_scanned,
     )
 
     payment_required = bool(settings.PAYMENT_ENABLED)
@@ -154,13 +164,14 @@ async def _run_conversion_task(record_id: str):
     from app.modules.convert.converter import convert_file
 
     db = SessionLocal()
+    logger.info("conversion task start record_id=%s", record_id)
     try:
         service.mark_processing(db, record_id)
-        # 短暂让出事件循环，便于前端立即看到 processing 状态
         await asyncio.sleep(0.3)
 
         record = service.get_record(db, record_id)
         if not record:
+            logger.error("conversion task: record not found %s", record_id)
             return
 
         src_dir = Path(settings.STORAGE_ROOT) / record.stored_path
@@ -169,8 +180,13 @@ async def _run_conversion_task(record_id: str):
             raise FileNotFoundError(f"源文件不存在: {src_file}")
 
         base = Path(record.original_filename).stem
+        logger.info(
+            "converting file=%s source=%s target=%s",
+            src_file.name,
+            record.source_format,
+            record.target_format,
+        )
 
-        # 在线程中执行阻塞的转换，避免阻塞事件循环
         result_path, preview, scanned, warning = await asyncio.to_thread(
             convert_file,
             src_file,
@@ -178,6 +194,13 @@ async def _run_conversion_task(record_id: str):
             record.target_format,
             src_dir,
             base,
+        )
+        logger.info(
+            "conversion done record_id=%s result=%s size=%s scanned=%s",
+            record_id,
+            result_path.name,
+            result_path.stat().st_size if result_path.exists() else 0,
+            scanned,
         )
 
         service.complete_conversion(
@@ -190,6 +213,7 @@ async def _run_conversion_task(record_id: str):
             quality_warning=warning,
         )
     except Exception as e:
+        logger.exception("conversion failed record_id=%s error=%s", record_id, e)
         service.fail_conversion(db, record_id, str(e))
     finally:
         db.close()

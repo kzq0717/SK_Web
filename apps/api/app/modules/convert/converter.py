@@ -433,15 +433,24 @@ def _pdf_to_text_layout(src: Path) -> str:
 
 
 def _html_to_markdown(html: str) -> str:
+    pandoc_bin = _resolve_pandoc()
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".html", encoding="utf-8", delete=False
     ) as tmp:
         tmp.write(html)
         tmp_path = Path(tmp.name)
     try:
+        if not pandoc_bin:
+            logger.warning("pandoc missing in html→markdown; strip tags fallback")
+            text = re.sub(r"<script[\s\S]*?</script>", "", html, flags=re.I)
+            text = re.sub(r"<style[\s\S]*?</style>", "", text, flags=re.I)
+            text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I)
+            text = re.sub(r"</p>", "\n\n", text, flags=re.I)
+            text = re.sub(r"<[^>]+>", "", text)
+            return text
         code, out, err = _run(
             [
-                "pandoc",
+                pandoc_bin,
                 str(tmp_path),
                 "-f",
                 "html",
@@ -466,6 +475,44 @@ def _html_to_markdown(html: str) -> str:
         tmp_path.unlink(missing_ok=True)
 
 
+def _markdown_looks_like_pdftohtml_garbage(md: str) -> bool:
+    """
+    pdftohtml complex mode often yields markdown full of background images
+    and absolute positioning wrappers — nearly unusable for DOCX/MD targets.
+    """
+    if not md or len(md.strip()) < 20:
+        return True
+    img_refs = len(re.findall(r"!\[.*?\]\(.*?\)", md))
+    page_divs = md.count("page1-div") + md.count("position:relative")
+    # High image density or positioning noise relative to text length
+    plain = re.sub(r"\s+", "", re.sub(r"!\[.*?\]\(.*?\)", "", md))
+    if img_refs >= 2 and len(plain) < 800:
+        return True
+    if page_divs >= 1 and img_refs >= 1:
+        return True
+    return False
+
+
+def _layout_text_to_markdown(text: str) -> str:
+    """Light cleanup of pdftotext -layout into readable markdown."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    out: list[str] = []
+    blank = 0
+    for line in lines:
+        stripped = line.rstrip()
+        if not stripped.strip():
+            blank += 1
+            if blank <= 2:
+                out.append("")
+            continue
+        blank = 0
+        out.append(stripped)
+    body = "\n".join(out).strip()
+    # Collapse 3+ blank lines
+    body = re.sub(r"\n{3,}", "\n\n", body)
+    return body
+
+
 def pdf_to_intermediate(
     src: Path,
     target_format: str,
@@ -474,31 +521,54 @@ def pdf_to_intermediate(
     """
     Convert PDF to intermediate content.
 
+    Strategy:
+      - Scanned / image-only → OCR
+      - Target HTML → prefer pdftohtml (visual layout)
+      - Target MD/DOCX/TXT → prefer pdftotext -layout (clean readable text);
+        avoid pdftohtml garbage (background screenshots as images)
+
     Returns:
         (content, intermediate_kind, is_scanned, quality_warning)
-        intermediate_kind is 'html' or 'markdown'
     """
+    target_format = (target_format or "markdown").lower()
+    logger.info("pdf_to_intermediate src=%s target=%s force_ocr=%s", src, target_format, force_ocr)
+
     scanned = force_ocr or is_scanned_pdf(src)
     warning: Optional[str] = SCAN_WARNING if scanned else None
+    logger.info("scan_detect scanned=%s pages~=%s", scanned, get_pdf_page_count(src))
 
-    # Scanned / image-only: OCR path
     if scanned:
         try:
             ocr_text, ocr_note = ocr_pdf_to_text(src)
             warning = ocr_note
             if ocr_text.strip():
+                logger.info("OCR success chars=%s", len(ocr_text))
                 return ocr_text, "markdown", True, warning
         except Exception as e:
             logger.warning("OCR failed, fallback to normal extract: %s", e)
             warning = SCAN_WARNING + f" OCR 过程出现问题（{e}），已尝试常规提取。"
 
+    tables_md = _pdf_tables_markdown(src)
+
+    # --- Prefer clean text for document-like outputs (docx/md/txt) ---
+    if target_format in ("markdown", "md", "docx", "txt", "pdf"):
+        text = _pdf_to_text_layout(src)
+        if text.strip():
+            md = _layout_text_to_markdown(text)
+            if tables_md:
+                md = md.rstrip() + "\n\n## Extracted Tables\n" + tables_md
+            logger.info("using pdftotext-layout chars=%s", len(md))
+            return md, "markdown", scanned, warning
+
+    # --- HTML target or text extraction empty: try pdftohtml ---
     with tempfile.TemporaryDirectory(prefix="sk_pdf_") as tmp:
         work = Path(tmp)
         html_path = _pdf_to_html_pdftohtml(src, work)
-        tables_md = _pdf_tables_markdown(src)
 
         if html_path and html_path.exists():
             html_content = html_path.read_text(encoding="utf-8", errors="ignore")
+            logger.info("pdftohtml bytes=%s", len(html_content))
+
             if target_format == "html":
                 if tables_md:
                     html_content += (
@@ -512,26 +582,37 @@ def pdf_to_intermediate(
             md = _html_to_markdown(html_content)
             if tables_md:
                 md = md.rstrip() + "\n\n## Extracted Tables\n" + tables_md
-            if md.strip():
+
+            if md.strip() and not _markdown_looks_like_pdftohtml_garbage(md):
+                logger.info("using pdftohtml→markdown chars=%s", len(md))
                 return md, "markdown", scanned, warning
 
+            logger.warning("pdftohtml markdown looks unusable; prefer text/OCR")
+
         text = _pdf_to_text_layout(src)
-        if tables_md:
-            text = text.rstrip() + "\n\n## Extracted Tables\n" + tables_md
         if text.strip():
-            return text, "markdown", scanned, warning
+            md = _layout_text_to_markdown(text)
+            if tables_md:
+                md = md.rstrip() + "\n\n## Extracted Tables\n" + tables_md
+            logger.info("fallback pdftotext chars=%s", len(md))
+            return md, "markdown", scanned, warning
 
-        code, out, err = _run(
-            ["pandoc", str(src), "-t", "markdown", "--wrap=none"],
-            timeout=120,
-        )
-        if code == 0 and out.strip():
-            return out, "markdown", scanned, warning
+        pandoc_bin = _resolve_pandoc()
+        if pandoc_bin:
+            code, out, err = _run(
+                [pandoc_bin, str(src), "-t", "markdown", "--wrap=none"],
+                timeout=120,
+            )
+            if code == 0 and out.strip():
+                logger.info("pandoc pdf→md chars=%s", len(out))
+                return out, "markdown", scanned, warning
+        else:
+            err = "pandoc not found"
 
-        # If still empty and not yet OCR'd, try OCR as last resort
         if not scanned:
             try:
                 ocr_text, ocr_note = ocr_pdf_to_text(src)
+                logger.info("last-resort OCR chars=%s", len(ocr_text or ""))
                 return ocr_text, "markdown", True, ocr_note
             except Exception as e:
                 logger.warning("last-resort OCR failed: %s", e)
