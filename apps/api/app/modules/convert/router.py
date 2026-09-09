@@ -22,6 +22,15 @@ router = APIRouter(prefix="/convert", tags=["convert"])
 settings = get_settings()
 logger = get_logger(__name__)
 
+_bg_tasks: set[asyncio.Task] = set()
+
+
+def _spawn(coro) -> None:
+    task = asyncio.create_task(coro)
+    _bg_tasks.add(task)
+    task.add_done_callback(_bg_tasks.discard)
+
+
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".doc", ".md", ".markdown", ".txt", ".html", ".htm"}
 MAX_SIZE = 50 * 1024 * 1024  # 50MB
 
@@ -92,8 +101,9 @@ async def mock_pay(payload: PayRequest, db: Session = Depends(get_db)):
     if not record:
         raise HTTPException(status_code=404, detail="记录不存在")
 
-    if record.status == RecordStatus.PAID:
-        asyncio.create_task(_run_conversion_task(payload.record_id))
+    status_val = record.status.value if hasattr(record.status, "value") else str(record.status)
+    if status_val in ("paid", "pending", "processing"):
+        _spawn(_run_conversion_task(payload.record_id))
 
     payment_required = bool(settings.PAYMENT_ENABLED)
     msg = (
