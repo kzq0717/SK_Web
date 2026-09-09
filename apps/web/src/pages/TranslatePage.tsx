@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   uploadTranslateFile,
   payTranslate,
@@ -7,6 +7,7 @@ import {
   TranslateStatusResult,
 } from '../api/translate'
 import TechLog from '../components/TechLog'
+import { fetchPublicConfig, formatPricePerPage, PublicConfig } from '../api/config'
 import './ConvertPage.css'
 import '../components/TechLog.css'
 
@@ -47,8 +48,13 @@ export default function TranslatePage() {
   const [errorMsg, setErrorMsg] = useState('')
   const [dragOver, setDragOver] = useState(false)
   const [logs, setLogs] = useState<string[]>([])
+  const [cfg, setCfg] = useState<PublicConfig | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const pollRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    fetchPublicConfig().then(setCfg).catch(() => setCfg(null))
+  }, [])
 
   const reset = () => {
     setFile(null)
@@ -70,7 +76,8 @@ export default function TranslatePage() {
     setStep('config')
     const est = Math.max(1, Math.ceil(f.size / 40000))
     setPageCount(est)
-    setAmount(est)
+    const unit = cfg?.price_per_page ?? 1
+    setAmount(Math.round(est * unit * 100) / 100)
   }
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -140,7 +147,7 @@ export default function TranslatePage() {
     <div className="convert-page">
       <section className="hero">
         <h1>智能文档翻译</h1>
-        <p>上传文档 → 选择语言 → 尽量保持原版式翻译 → 下载 · 1 元 / 页</p>
+        <p>上传文档 → 选择语言 → 尽量保持原版式翻译 → 下载 · {cfg ? formatPricePerPage(cfg) : "…"}</p>
       </section>
 
       {step === 'upload' && (
@@ -245,12 +252,12 @@ export default function TranslatePage() {
               <strong>{pageCount}</strong>
             </div>
             <div className="stat">
-              <span>版式保留</span>
-              <strong>开启</strong>
+              <span>单价</span>
+              <strong>{cfg ? formatPricePerPage(cfg) : '…'}</strong>
             </div>
             <div className="stat highlight">
               <span>应付金额</span>
-              <strong>¥{amount}</strong>
+              <strong>{cfg?.currency_symbol ?? '¥'}{amount}</strong>
             </div>
           </div>
 

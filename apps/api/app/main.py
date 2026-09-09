@@ -47,3 +47,17 @@ app.include_router(translate_router, prefix=settings.API_PREFIX)
 @app.get("/health")
 def health():
     return {"status": "ok", "service": settings.APP_NAME, "version": settings.APP_VERSION}
+
+
+@app.get(f"{settings.API_PREFIX}/config")
+def public_config():
+    """Frontend-facing runtime config (price, payment switch, etc.)."""
+    s = get_settings()
+    return {
+        "app_name": s.APP_NAME,
+        "app_version": s.APP_VERSION,
+        "price_per_page": float(s.PRICE_PER_PAGE),
+        "payment_enabled": bool(s.PAYMENT_ENABLED),
+        "currency": "CNY",
+        "currency_symbol": "¥",
+    }

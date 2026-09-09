@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { uploadFile, pay, getStatus, getDownloadUrl, StatusResult } from '../api/convert'
+import { fetchPublicConfig, formatPricePerPage, PublicConfig } from '../api/config'
 import TechLog from '../components/TechLog'
 import './ConvertPage.css'
 import '../components/TechLog.css'
@@ -29,8 +30,13 @@ export default function ConvertPage() {
   const [dragOver, setDragOver] = useState(false)
   const [logs, setLogs] = useState<string[]>([])
   const [showModal, setShowModal] = useState(false)
+  const [cfg, setCfg] = useState<PublicConfig | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const pollRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    fetchPublicConfig().then(setCfg).catch(() => setCfg(null))
+  }, [])
 
   const reset = () => {
     setFile(null)
@@ -52,10 +58,11 @@ export default function ConvertPage() {
     if (!f) return
     setFile(f)
     setStep('config')
-    // 本地先估算，真正页数以上传接口返回为准
+    // 本地先估算，真正页数/金额以上传接口返回为准
     const est = Math.max(1, Math.ceil(f.size / 40000))
     setPageCount(est)
-    setAmount(est)
+    const unit = cfg?.price_per_page ?? 1
+    setAmount(Math.round(est * unit * 100) / 100)
   }
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -138,7 +145,7 @@ export default function ConvertPage() {
     <div className="convert-page">
       <section className="hero">
         <h1>智能文件格式转换</h1>
-        <p>上传 → 识别页数 → 支付 → 转换 → 下载 · 1 元 / 页</p>
+        <p>上传 → 识别页数 → 支付 → 转换 → 下载 · {cfg ? formatPricePerPage(cfg) : "…"}</p>
       </section>
 
       {/* Upload */}
@@ -208,11 +215,11 @@ export default function ConvertPage() {
             </div>
             <div className="stat">
               <span>单价</span>
-              <strong>¥1 / 页</strong>
+              <strong>{cfg ? formatPricePerPage(cfg) : '…'}</strong>
             </div>
             <div className="stat highlight">
               <span>应付金额</span>
-              <strong>¥{amount}</strong>
+              <strong>{cfg?.currency_symbol ?? '¥'}{amount}</strong>
             </div>
           </div>
 
