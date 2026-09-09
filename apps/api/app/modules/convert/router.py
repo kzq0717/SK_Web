@@ -51,7 +51,8 @@ async def upload_file(
         target_format=target_format,
     )
 
-    msg = "上传成功，请支付后开始转换"
+    payment_required = bool(settings.PAYMENT_ENABLED)
+    msg = "上传成功，请支付后开始转换" if payment_required else "上传成功，支付已关闭，可直接开始转换"
     if record.is_scanned and record.quality_warning:
         msg = record.quality_warning
 
@@ -64,6 +65,7 @@ async def upload_file(
         status=record.status.value,
         is_scanned=bool(record.is_scanned),
         quality_warning=record.quality_warning,
+        payment_required=payment_required,
         message=msg,
     )
 
@@ -71,21 +73,31 @@ async def upload_file(
 @router.post("/pay", response_model=PayResponse)
 async def mock_pay(payload: PayRequest, db: Session = Depends(get_db)):
     """
-    演示用支付接口。生产环境应替换为微信支付/支付宝回调。
+    支付 / 开始转换接口。
+
+    - PAYMENT_ENABLED=true：模拟支付成功后触发转换（生产可替换为微信/支付宝回调）
+    - PAYMENT_ENABLED=false：跳过支付，直接标记并开始转换（便于本地调试）
     """
     record = service.mark_paid(db, payload.record_id)
     if not record:
         raise HTTPException(status_code=404, detail="记录不存在")
 
     if record.status == RecordStatus.PAID:
-        # 触发异步转换（演示中使用后台任务模拟）
         asyncio.create_task(_run_conversion_task(payload.record_id))
+
+    payment_required = bool(settings.PAYMENT_ENABLED)
+    msg = (
+        "支付成功，已开始转换"
+        if payment_required
+        else "支付已关闭（PAYMENT_ENABLED=false），已直接开始转换"
+    )
 
     return PayResponse(
         record_id=record.record_id,
         status=record.status.value,
-        amount=record.amount,
-        message="支付成功，已开始转换",
+        amount=0.0 if not payment_required else record.amount,
+        payment_required=payment_required,
+        message=msg,
     )
 
 

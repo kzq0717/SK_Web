@@ -57,6 +57,7 @@ async def upload_file(
         preserve_layout=preserve_layout,
     )
 
+    payment_required = bool(settings.PAYMENT_ENABLED)
     return TranslateCreateResponse(
         record_id=record.record_id,
         original_filename=record.original_filename,
@@ -67,22 +68,36 @@ async def upload_file(
         target_format=record.target_format,
         status=record.status.value,
         preserve_layout=record.preserve_layout,
-        message="上传成功，将尽量保持原版式进行翻译",
+        payment_required=payment_required,
+        message=(
+            "上传成功，将尽量保持原版式进行翻译"
+            if payment_required
+            else "上传成功，支付已关闭，可直接开始翻译"
+        ),
     )
 
 
 @router.post("/pay", response_model=TranslatePayResponse)
 async def mock_pay(payload: TranslatePayRequest, db: Session = Depends(get_db)):
+    """
+    支付 / 开始翻译。PAYMENT_ENABLED=false 时跳过支付直接开始。
+    """
     record = service.mark_paid(db, payload.record_id)
     if not record:
         raise HTTPException(status_code=404, detail="记录不存在")
     if record.status == TranslateStatus.PAID:
         asyncio.create_task(_run_translate_task(payload.record_id))
+    payment_required = bool(settings.PAYMENT_ENABLED)
     return TranslatePayResponse(
         record_id=record.record_id,
         status=record.status.value,
-        amount=record.amount,
-        message="支付成功，已开始翻译",
+        amount=0.0 if not payment_required else record.amount,
+        payment_required=payment_required,
+        message=(
+            "支付成功，已开始翻译"
+            if payment_required
+            else "支付已关闭（PAYMENT_ENABLED=false），已直接开始翻译"
+        ),
     )
 
 

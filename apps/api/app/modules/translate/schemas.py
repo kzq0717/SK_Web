@@ -13,6 +13,7 @@ class TranslateCreateResponse(BaseModel):
     target_format: str
     status: str
     preserve_layout: bool = True
+    payment_required: bool = True
     message: str = "上传成功，请支付后开始翻译"
 
 
@@ -24,6 +25,7 @@ class TranslatePayResponse(BaseModel):
     record_id: str
     status: str
     amount: float
+    payment_required: bool = True
     message: str
 
 

@@ -14,6 +14,7 @@ export interface UploadResult {
   status: string
   is_scanned?: boolean
   quality_warning?: string | null
+  payment_required?: boolean
   message: string
 }
 

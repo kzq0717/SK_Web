@@ -72,19 +72,23 @@ export default function ConvertPage() {
       if (res.is_scanned && res.quality_warning) {
         setQualityWarning(res.quality_warning)
         setProgressText('检测到扫描件，将使用 OCR…')
+      } else if (res.payment_required === false) {
+        setProgressText('上传完成，支付已关闭，直接开始转换…')
       } else {
         setProgressText('上传完成，等待支付确认…')
       }
       setProgress(20)
 
-      // 演示：直接调用模拟支付
+      // 支付开关关闭时，后端 /pay 会跳过扣费并直接开始转换
       await pay(res.record_id)
       setStep('processing')
       setProgress(30)
       setProgressText(
         res.is_scanned
-          ? '支付成功，正在 OCR 识别扫描件…'
-          : '支付成功，开始转换…',
+          ? '正在 OCR 识别扫描件…'
+          : res.payment_required === false
+            ? '已开始转换…'
+            : '支付成功，开始转换…',
       )
 
       // 轮询状态
@@ -205,7 +209,7 @@ export default function ConvertPage() {
             onClick={startUploadAndPay}
             disabled={step === 'paying'}
           >
-            {step === 'paying' ? '处理中…' : '支付并开始转换'}
+            {step === 'paying' ? '处理中…' : '开始转换'}
           </button>
         </section>
       )}

@@ -12,6 +12,7 @@ class ConvertCreateResponse(BaseModel):
     status: str
     is_scanned: bool = False
     quality_warning: Optional[str] = None
+    payment_required: bool = True
     message: str = "上传成功，请支付后开始转换"
 
 
@@ -23,6 +24,7 @@ class PayResponse(BaseModel):
     record_id: str
     status: str
     amount: float
+    payment_required: bool = True
     message: str
 
 

@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # Price
     PRICE_PER_PAGE: float = 1.0  # CNY
 
+    # Payment switch (False = skip payment, start job directly; for local debug)
+    PAYMENT_ENABLED: bool = False
+
     # Translation
     # TRANSLATE_PROVIDER: auto | google | mymemory
     # auto → use Google when GOOGLE_TRANSLATE_API_KEY is set, else MyMemory
