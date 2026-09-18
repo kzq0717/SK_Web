@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import math
 import re
 from pathlib import Path
 from typing import Any, Sequence
@@ -54,6 +55,12 @@ def _esc(text: str) -> str:
     )
 
 
+def _item_fields(it: Any) -> tuple[Any, str, str]:
+    if isinstance(it, dict):
+        return it.get("seq"), (it.get("prompt") or ""), str(it.get("answer") or "")
+    return getattr(it, "seq", ""), getattr(it, "prompt", "") or "", str(getattr(it, "answer", "") or "")
+
+
 def build_quiz_pdf(
     *,
     title: str,
@@ -63,7 +70,9 @@ def build_quiz_pdf(
     with_answers: bool = False,
 ) -> bytes:
     """
-    Build an A4 PDF. items need .seq, .prompt, .answer attributes (or dicts).
+    Build an A4 PDF.
+    序号与题干写在同一行、同一单元格内，避免「序号一格、题目一格」造成错位混淆。
+    多栏时按「先纵向填满再下一栏」排布。
     """
     font = _register_font()
     cols = max(1, min(int(columns or 2), 3))
@@ -96,12 +105,15 @@ def build_quiz_pdf(
         leading=12,
         textColor=colors.Color(0.3, 0.3, 0.3),
     )
-    cell_style = ParagraphStyle(
-        "QuizCell",
+    # 序号与题目同一段落，禁止在序号后优先断行
+    q_style = ParagraphStyle(
+        "QuizQ",
         parent=styles["Normal"],
         fontName=font,
-        fontSize=11,
-        leading=16,
+        fontSize=12,
+        leading=20,
+        spaceBefore=1,
+        spaceAfter=2,
     )
     info_style = ParagraphStyle(
         "QuizInfo",
@@ -127,63 +139,75 @@ def build_quiz_pdf(
             info_style,
         )
     )
-    story.append(Spacer(1, 5 * mm))
+    story.append(Spacer(1, 6 * mm))
 
-    # Prepare cell paragraphs in reading order, then place into N columns row-wise
-    cells: list[str] = []
+    # 每题：序号 + 题干（+ 答案）合成一行，用不断行空格粘连序号
+    lines: list[str] = []
     for it in items:
-        if isinstance(it, dict):
-            seq = it.get("seq")
-            prompt = it.get("prompt") or ""
-            answer = it.get("answer") or ""
-        else:
-            seq = getattr(it, "seq", "")
-            prompt = getattr(it, "prompt", "") or ""
-            answer = getattr(it, "answer", "") or ""
-        # Keep underline blanks for practice sheet
-        line = f"<b>{seq}.</b> {_esc(prompt)}"
+        seq, prompt, answer = _item_fields(it)
+        # \u00a0 = nbsp，减少「1.」单独掉到上一行/一格的情况
+        body = _esc(prompt).replace(" ", "&nbsp;")
+        line = f"<b>{seq}.</b>&nbsp;{body}"
         if with_answers:
-            line += f' &nbsp;<font color="#007755"><b>（{ _esc(str(answer)) }）</b></font>'
-        cells.append(line)
-
-    # Pad to full rows
-    while len(cells) % cols:
-        cells.append("")
-
-    data: list[list] = []
-    for i in range(0, len(cells), cols):
-        row = [
-            Paragraph(cells[i + j], cell_style) if cells[i + j] else Paragraph("", cell_style)
-            for j in range(cols)
-        ]
-        data.append(row)
+            line += f'&nbsp;&nbsp;<font color="#0a7a4c"><b>（{_esc(answer)}）</b></font>'
+        lines.append(line)
 
     usable = A4[0] - 24 * mm
     col_w = usable / cols
-    table = Table(data, colWidths=[col_w] * cols, hAlign="LEFT")
-    table.setStyle(
-        TableStyle(
-            [
-                ("FONTNAME", (0, 0), (-1, -1), font),
-                ("FONTSIZE", (0, 0), (-1, -1), 11),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 3),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-                ("BOX", (0, 0), (-1, -1), 0.3, colors.Color(0.75, 0.75, 0.75)),
-                ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.Color(0.85, 0.85, 0.85)),
-            ]
-        )
-    )
-    story.append(table)
+    gap = 4 * mm
+
+    if cols == 1:
+        for line in lines:
+            story.append(Paragraph(line, q_style))
+    else:
+        # 纵向优先分栏：第 1 栏从上到下，再第 2 栏……
+        n = len(lines)
+        rows_per_col = int(math.ceil(n / cols)) if n else 0
+        buckets: list[list[str]] = [[] for _ in range(cols)]
+        for i, line in enumerate(lines):
+            buckets[i // rows_per_col if rows_per_col else 0].append(line)
+
+        col_tables = []
+        for bucket in buckets:
+            if not bucket:
+                col_tables.append(Paragraph("", q_style))
+                continue
+            # 单列内题：每题一行，无内部竖线，序号与题目同格
+            inner_data = [[Paragraph(line, q_style)] for line in bucket]
+            inner = Table(inner_data, colWidths=[col_w - gap])
+            inner.setStyle(
+                TableStyle(
+                    [
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                        ("TOPPADDING", (0, 0), (-1, -1), 3),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                        # 仅底部分隔线，不要左右框，避免像「序号单独一列」
+                        ("LINEBELOW", (0, 0), (-1, -2), 0.3, colors.Color(0.88, 0.88, 0.88)),
+                    ]
+                )
+            )
+            col_tables.append(inner)
+
+        outer = Table([col_tables], colWidths=[col_w] * cols)
+        style_cmds = [
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 0),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+        ]
+        # 栏与栏之间一条浅竖线，不画横穿全表的网格
+        for c in range(cols - 1):
+            style_cmds.append(
+                ("LINEAFTER", (c, 0), (c, 0), 0.5, colors.Color(0.8, 0.8, 0.8))
+            )
+        outer.setStyle(TableStyle(style_cmds))
+        story.append(outer)
+
     story.append(Spacer(1, 8 * mm))
-    story.append(
-        Paragraph(
-            "SK Platform · 题目练习",
-            meta_style,
-        )
-    )
+    story.append(Paragraph("SK Platform · 题目练习", meta_style))
 
     doc.build(story)
     return buf.getvalue()
