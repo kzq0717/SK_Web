@@ -27,7 +27,7 @@ SUBJECTS = [
     {
         "code": "chinese",
         "label": "语文",
-        "enabled": False,  # 后续扩展
+        "enabled": True,
         "icon": "文",
     },
     {
@@ -92,9 +92,21 @@ MATH_SKILLS = [
     },
 ]
 
+CHINESE_SKILLS = [
+    {
+        "code": "zitie",
+        "label": "字帖（田字格描红）",
+        "grades": ["g1", "g2", "g3", "g4", "g5", "g6"],
+        "generator_key": "chinese_zitie",
+        "params": {"grid_type": "tian"},
+        "default_count": 0,  # 由输入文字决定
+        "ui": "zitie",  # 前端特殊表单
+    },
+]
+
 SKILLS_BY_SUBJECT: dict[str, list[dict[str, Any]]] = {
     "math": MATH_SKILLS,
-    "chinese": [],
+    "chinese": CHINESE_SKILLS,
     "english": [],
 }
 

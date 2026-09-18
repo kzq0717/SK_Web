@@ -32,6 +32,9 @@ def create_quiz_set(
     columns: int = 2,
     seed: Optional[int] = None,
     title: Optional[str] = None,
+    content: Optional[str] = None,
+    grid_type: Optional[str] = "tian",
+    trace: bool = True,
 ) -> QuizSet:
     skill = resolve_skill(subject, skill_code)
     if not skill:
@@ -39,14 +42,25 @@ def create_quiz_set(
     if grade not in skill.get("grades", []):
         raise ValueError(f"题型「{skill['label']}」不适用于该年级")
 
+    params = dict(skill.get("params") or {})
+    if skill["generator_key"] == "chinese_zitie":
+        params["content"] = content or ""
+        params["grid_type"] = (grid_type or "tian").strip()
+        params["trace"] = bool(trace)
+        # count ignored; driven by content length
+        count = max(1, len([c for c in (content or "") if not c.isspace()]) or 1)
+
     items_data = generate_items(
         skill["generator_key"],
-        skill.get("params") or {},
+        params,
         count,
         seed=seed,
     )
     set_id = _new_set_id()
-    final_title = title or f"{_grade_label(grade)} · {skill['label']}练习"
+    if skill["generator_key"] == "chinese_zitie":
+        final_title = title or f"{_grade_label(grade)} · 字帖练习"
+    else:
+        final_title = title or f"{_grade_label(grade)} · {skill['label']}练习"
 
     qset = QuizSet(
         set_id=set_id,

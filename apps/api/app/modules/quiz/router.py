@@ -10,6 +10,7 @@ from app.db.session import get_db
 from app.modules.quiz import service
 from app.modules.quiz.catalog import get_catalog
 from app.modules.quiz.pdf_export import build_quiz_pdf, safe_filename
+from app.modules.quiz.zitie_pdf import build_zitie_pdf, is_zitie_set
 from app.modules.quiz.schemas import (
     QuizGenerateRequest,
     QuizItemOut,
@@ -38,6 +39,9 @@ def generate(body: QuizGenerateRequest, db: Session = Depends(get_db)):
             columns=body.columns,
             seed=body.seed,
             title=body.title,
+            content=body.content,
+            grid_type=body.grid_type or "tian",
+            trace=body.trace,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -261,14 +265,22 @@ def export_pdf(
         raise HTTPException(status_code=404, detail="练习不存在")
     items = service.list_items(db, set_id)
     try:
-        pdf_bytes = build_quiz_pdf(
-            title=qset.title,
-            skill_label=qset.skill_label,
-            items=items,
-            columns=qset.columns or 2,
-            with_answers=bool(answers),
-            show_seq=bool(show_seq),
-        )
+        if is_zitie_set(qset.skill_code, qset.skill_label):
+            pdf_bytes = build_zitie_pdf(
+                title=qset.title,
+                skill_label=qset.skill_label,
+                items=items,
+                cells_per_row=qset.columns or 10,
+            )
+        else:
+            pdf_bytes = build_quiz_pdf(
+                title=qset.title,
+                skill_label=qset.skill_label,
+                items=items,
+                columns=qset.columns or 2,
+                with_answers=bool(answers),
+                show_seq=bool(show_seq),
+            )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"PDF 生成失败: {e}") from e
 

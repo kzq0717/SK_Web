@@ -19,6 +19,10 @@ export default function QuizPage() {
   const [count, setCount] = useState(30)
   const [columns, setColumns] = useState(2)
   const [noSeq, setNoSeq] = useState(true)
+  const [zitieContent, setZitieContent] = useState('春眠不觉晓，处处闻啼鸟。')
+  const [gridType, setGridType] = useState('tian')
+  const [trace, setTrace] = useState(true)
+  const [cellsPerRow, setCellsPerRow] = useState(10)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<QuizSet | null>(null)
@@ -47,6 +51,8 @@ export default function QuizPage() {
     return (catalog.skills[subject] || []).filter((s) => s.grades.includes(grade))
   }, [catalog, subject, grade])
 
+  const isZitie = skillCode === 'zitie'
+
   useEffect(() => {
     if (skills.length && !skills.find((s) => s.code === skillCode)) {
       setSkillCode(skills[0].code)
@@ -62,8 +68,11 @@ export default function QuizPage() {
         subject,
         grade,
         skill_code: skillCode,
-        count,
-        columns,
+        count: isZitie ? 1 : count,
+        columns: isZitie ? cellsPerRow : columns,
+        content: isZitie ? zitieContent : undefined,
+        grid_type: isZitie ? gridType : undefined,
+        trace: isZitie ? trace : undefined,
       })
       setResult(res)
       setShowAnswers(false)
@@ -80,13 +89,13 @@ export default function QuizPage() {
     <div className="quiz-page">
       <section className="hero">
         <h1>题目练习生成</h1>
-        <p>选择科目与年级 → 生成练习 → 存档入库 → A4 打印（练习卷 / 答案卷）</p>
+        <p>数学口算 / 语文字帖 → 生成 → 存档 → A4 打印或导出 PDF</p>
       </section>
 
       <section className="card wizard">
         <div className="card-header">
           <h2>① 选题配置</h2>
-          <span className="badge">可扩展 · 当前数学</span>
+          <span className="badge">数学 · 语文字帖</span>
         </div>
 
         <div className="field-row">
@@ -145,6 +154,48 @@ export default function QuizPage() {
           </div>
         </div>
 
+
+        {isZitie && (
+          <>
+            <div className="field-row">
+              <label>练习文字</label>
+              <textarea
+                className="zitie-input"
+                rows={4}
+                value={zitieContent}
+                onChange={(e) => setZitieContent(e.target.value)}
+                placeholder="输入要练习的汉字、词语或古诗，将按字生成田字格字帖"
+              />
+              <p className="hint">将按字符生成格子；空格与换行会忽略。适合描红临写。</p>
+            </div>
+            <div className="field-row inline">
+              <div>
+                <label>格子类型</label>
+                <select value={gridType} onChange={(e) => setGridType(e.target.value)}>
+                  <option value="tian">田字格</option>
+                  <option value="mi">米字格</option>
+                  <option value="fang">方格</option>
+                </select>
+              </div>
+              <div>
+                <label>每行格数</label>
+                <select value={cellsPerRow} onChange={(e) => setCellsPerRow(Number(e.target.value))}>
+                  {[6, 8, 9, 10, 11, 12].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="check-row">
+                <label className="check-label">
+                  <input type="checkbox" checked={trace} onChange={(e) => setTrace(e.target.checked)} />
+                  描红（浅灰范字）
+                </label>
+              </div>
+            </div>
+          </>
+        )}
+
+        {!isZitie && (
         <div className="field-row inline">
           <div>
             <label>题量</label>
@@ -176,11 +227,12 @@ export default function QuizPage() {
             </label>
           </div>
         </div>
+        )}
 
         {error && <div className="error-box">{error}</div>}
 
         <button className="btn-primary" onClick={onGenerate} disabled={loading || !skills.length}>
-          {loading ? '生成中…' : '生成练习题'}
+          {loading ? '生成中…' : isZitie ? '生成字帖' : '生成练习题'}
         </button>
       </section>
 
@@ -210,6 +262,13 @@ export default function QuizPage() {
               导出 PDF 答案卷
             </a>
           </div>
+          {result.skill_code === 'zitie' ? (
+            <div className="zitie-preview" style={{ gridTemplateColumns: `repeat(${result.columns || 10}, 1fr)` }}>
+              {result.items.map((it) => (
+                <div key={it.seq} className="zitie-cell">{it.prompt}</div>
+              ))}
+            </div>
+          ) : (
           <div className={`preview-grid cols-${result.columns}`}>
             {result.items.map((it) => (
               <div key={it.seq} className="q-item">
@@ -219,6 +278,7 @@ export default function QuizPage() {
               </div>
             ))}
           </div>
+          )}
         </section>
       )}
 

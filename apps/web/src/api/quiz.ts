@@ -15,6 +15,7 @@ export interface Catalog {
       label: string
       grades: string[]
       default_count: number
+      ui?: string
     }[]
   >
 }
@@ -61,6 +62,9 @@ export async function generateQuiz(body: {
   count: number
   columns?: number
   title?: string
+  content?: string
+  grid_type?: string
+  trace?: boolean
 }): Promise<QuizSet> {
   const { data } = await client.post<QuizSet>('/quiz/generate', body)
   return data

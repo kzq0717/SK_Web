@@ -86,9 +86,44 @@ def gen_math_add_sub(
     return items
 
 
+def gen_chinese_zitie(
+    params: dict[str, Any],
+    count: int,
+    rng: random.Random,
+) -> list[dict[str, str]]:
+    """Split practice text into single characters for calligraphy sheet."""
+    content = (params.get("content") or "").strip()
+    # keep CJK + common punctuation; drop whitespace/newlines for grid cells
+    chars: list[str] = []
+    for ch in content:
+        if ch.isspace():
+            continue
+        chars.append(ch)
+    if not chars:
+        raise ValueError("请输入要练习的汉字或词语")
+    # optional max cells
+    max_cells = int(params.get("max_cells") or 200)
+    chars = chars[:max_cells]
+    grid_type = (params.get("grid_type") or "tian").strip()
+    trace = "1" if params.get("trace", True) else "0"
+    items = []
+    for ch in chars:
+        items.append(
+            {
+                "prompt": ch,
+                "answer": ch,
+                "analysis": f"grid={grid_type};trace={trace}",
+                "difficulty": "normal",
+            }
+        )
+    return items
+
+
 GENERATORS: dict[str, GeneratorFn] = {
     "math_add_sub": gen_math_add_sub,
+    "chinese_zitie": gen_chinese_zitie,
 }
+
 
 
 def generate_items(

@@ -277,3 +277,39 @@
   height: 16px;
   accent-color: #00e5ff;
 }
+
+.quiz-page .zitie-input {
+  width: 100%;
+  background: rgba(0, 20, 35, 0.8);
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  color: #e8fbff;
+  border-radius: 10px;
+  padding: 0.65rem 0.8rem;
+  font-size: 1rem;
+  line-height: 1.6;
+  resize: vertical;
+  font-family: "KaiTi", "STKaiti", "SimSun", serif;
+}
+
+.quiz-page .zitie-preview {
+  display: grid;
+  gap: 6px;
+  max-height: 420px;
+  overflow: auto;
+  padding: 0.5rem;
+}
+
+.quiz-page .zitie-cell {
+  aspect-ratio: 1;
+  border: 1px solid rgba(200, 80, 80, 0.55);
+  background:
+    linear-gradient(rgba(200, 100, 100, 0.2) 1px, transparent 1px) 50% 0 / 100% 100%,
+    linear-gradient(90deg, rgba(200, 100, 100, 0.2) 1px, transparent 1px) 0 50% / 100% 100%,
+    rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  color: rgba(220, 220, 230, 0.55);
+  font-family: "KaiTi", "STKaiti", "SimSun", serif;
+}

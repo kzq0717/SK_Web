@@ -11,9 +11,13 @@ class QuizGenerateRequest(BaseModel):
     grade: str = Field("g2", description="年级 code，如 g2")
     skill_code: str = Field(..., description="题型 code")
     count: int = Field(30, ge=1, le=200)
-    columns: int = Field(2, ge=1, le=4, description="A4 分栏数（1-4）")
+    columns: int = Field(2, ge=1, le=4, description="A4 分栏数（1-4）；字帖为每行格数")
     seed: Optional[int] = None
     title: Optional[str] = None
+    # 字帖专用
+    content: Optional[str] = Field(None, description="字帖练习文字")
+    grid_type: Optional[str] = Field("tian", description="tian|mi|fang 田字格/米字格/方格")
+    trace: bool = Field(True, description="是否描红（浅灰范字）")
 
 
 class QuizItemOut(BaseModel):
