@@ -64,22 +64,37 @@ export default function QuizPage() {
     setLoading(true)
     setError('')
     try {
-      const res = await generateQuiz({
-        subject,
-        grade,
-        skill_code: skillCode,
-        count: isZitie ? 1 : count,
-        columns: isZitie ? cellsPerRow : columns,
-        content: isZitie ? zitieContent : undefined,
-        grid_type: isZitie ? gridType : undefined,
-        trace: isZitie ? trace : undefined,
-      })
+      const payload = isZitie
+        ? {
+            subject,
+            grade,
+            skill_code: 'zitie',
+            count: Math.max(1, (zitieContent || '').replace(/\s/g, '').length || 1),
+            columns: Math.min(12, Math.max(4, cellsPerRow || 10)),
+            content: zitieContent || '',
+            grid_type: gridType || 'tian',
+            trace: trace !== false,
+          }
+        : {
+            subject,
+            grade,
+            skill_code: skillCode,
+            count: Math.max(1, count || 30),
+            columns: Math.min(4, Math.max(1, columns || 2)),
+          }
+      const res = await generateQuiz(payload)
       setResult(res)
       setShowAnswers(false)
       const list = await listQuizSets()
       setHistory(list)
     } catch (e: any) {
-      setError(e?.response?.data?.detail || e.message || '生成失败')
+      const d = e?.response?.data?.detail
+      const msg = Array.isArray(d)
+        ? d.map((x: any) => (x.loc ? x.loc.join('.') + ': ' : '') + (x.msg || JSON.stringify(x))).join('; ')
+        : typeof d === 'string'
+          ? d
+          : e.message || '生成失败'
+      setError(msg)
     } finally {
       setLoading(false)
     }

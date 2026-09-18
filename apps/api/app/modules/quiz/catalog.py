@@ -99,7 +99,7 @@ CHINESE_SKILLS = [
         "grades": ["g1", "g2", "g3", "g4", "g5", "g6"],
         "generator_key": "chinese_zitie",
         "params": {"grid_type": "tian"},
-        "default_count": 0,  # 由输入文字决定
+        "default_count": 1,
         "ui": "zitie",  # 前端特殊表单
     },
 ]
