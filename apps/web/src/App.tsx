@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import Layout from './components/Layout'
 import ConvertPage from './pages/ConvertPage'
 import TranslatePage from './pages/TranslatePage'
+import QuizPage from './pages/QuizPage'
 
 export default function App() {
   return (
@@ -10,6 +11,7 @@ export default function App() {
         <Route path="/" element={<Navigate to="/convert" replace />} />
         <Route path="/convert" element={<ConvertPage />} />
         <Route path="/translate" element={<TranslatePage />} />
+        <Route path="/quiz" element={<QuizPage />} />
       </Routes>
     </Layout>
   )

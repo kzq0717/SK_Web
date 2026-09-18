@@ -22,6 +22,9 @@ export default function Layout({ children }: { children: ReactNode }) {
           <Link to="/translate" className={loc.pathname.startsWith('/translate') ? 'active' : ''}>
             文档翻译
           </Link>
+          <Link to="/quiz" className={loc.pathname.startsWith('/quiz') ? 'active' : ''}>
+            题目练习
+          </Link>
         </nav>
         <div className="header-status">
           <span className="status-dot" />
