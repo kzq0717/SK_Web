@@ -368,3 +368,22 @@
   border: 0;
   background: #fff;
 }
+
+.quiz-page .zitie-cell {
+  position: relative;
+}
+.quiz-page .zitie-cell .zitie-char {
+  font-size: 1.35rem;
+}
+.quiz-page .zitie-cell.stroke-step .zitie-char {
+  opacity: 0.35;
+  font-size: 1.1rem;
+}
+.quiz-page .zitie-cell .zitie-step {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  font-size: 0.65rem;
+  color: #ff8a80;
+  font-family: ui-monospace, monospace;
+}

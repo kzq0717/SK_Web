@@ -371,9 +371,30 @@ export default function QuizPage() {
           </div>
           {result.skill_code === 'zitie' ? (
             <div className="zitie-preview" style={{ gridTemplateColumns: `repeat(${result.columns || 10}, 1fr)` }}>
-              {result.items.map((it) => (
-                <div key={it.seq} className="zitie-cell">{it.prompt}</div>
-              ))}
+              {result.items.map((it) => {
+                const meta = Object.fromEntries(
+                  (it.analysis || '')
+                    .split(';')
+                    .filter(Boolean)
+                    .map((p) => {
+                      const i = p.indexOf('=')
+                      return i >= 0 ? [p.slice(0, i), p.slice(i + 1)] : [p, '']
+                    }),
+                )
+                const isStroke = meta.style === 'stroke'
+                const stepLabel =
+                  isStroke && meta.step && meta.total
+                    ? `${meta.step}/${meta.total}`
+                    : isStroke && meta.step
+                      ? `第${meta.step}笔`
+                      : ''
+                return (
+                  <div key={it.seq} className={`zitie-cell ${isStroke ? 'stroke-step' : ''}`}>
+                    <span className="zitie-char">{it.prompt}</span>
+                    {stepLabel ? <span className="zitie-step">{stepLabel}</span> : null}
+                  </div>
+                )
+              })}
             </div>
           ) : (
           <div className={`preview-grid cols-${result.columns}`}>

@@ -10,7 +10,11 @@ from pathlib import Path
 from typing import Any
 
 _CACHE: dict[str, dict[str, Any] | None] = {}
-_CDN = "https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0.1/{char}.json"
+_CDNS = [
+    "https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0.1/{char}.json",
+    "https://unpkg.com/hanzi-writer-data@2.0.1/{char}.json",
+]
+
 
 
 def _cache_dir() -> Path:
@@ -43,19 +47,20 @@ def get_stroke_data(char: str) -> dict[str, Any] | None:
         except Exception:
             pass
 
-    url = _CDN.format(char=urllib.parse.quote(char))
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "SK-Platform/1.0"})
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            raw = resp.read().decode("utf-8")
-        data = json.loads(raw)
-        if isinstance(data, dict) and data.get("strokes"):
-            cache_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            _CACHE[char] = data
-            return data
-    except Exception:
-        _CACHE[char] = None
-        return None
+    quoted = urllib.parse.quote(char)
+    for tmpl in _CDNS:
+        url = tmpl.format(char=quoted)
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "SK-Platform/1.0"})
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                raw = resp.read().decode("utf-8")
+            data = json.loads(raw)
+            if isinstance(data, dict) and (data.get("strokes") or data.get("medians")):
+                cache_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+                _CACHE[char] = data
+                return data
+        except Exception:
+            continue
     _CACHE[char] = None
     return None
 

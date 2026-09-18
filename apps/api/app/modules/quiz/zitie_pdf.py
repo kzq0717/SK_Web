@@ -90,6 +90,39 @@ def _draw_grid(c: canvas.Canvas, x: float, y: float, size: float, grid_type: str
     c.setDash()
 
 
+def _map_pt(x: float, y: float, cell_x: float, cell_y: float, size: float) -> tuple[float, float]:
+    """Map hanzi-writer 1024 coord (y-down) into cell (reportlab y-up)."""
+    pad = size * 0.1
+    box = size - 2 * pad
+    rx = cell_x + pad + (x / 1024.0) * box
+    ry = cell_y + pad + box - (y / 1024.0) * box
+    return rx, ry
+
+
+def _stroke_polylines(char: str) -> list[list[tuple[float, float]]]:
+    """
+    Return list of strokes as polylines in 1024 space.
+    Prefer medians (centerlines); fallback to SVG stroke path sampling.
+    """
+    data = get_stroke_data(char)
+    if not data:
+        return []
+    medians = data.get("medians") or []
+    lines: list[list[tuple[float, float]]] = []
+    if medians:
+        for m in medians:
+            pts = [(float(p[0]), float(p[1])) for p in m if len(p) >= 2]
+            if len(pts) >= 2:
+                lines.append(pts)
+        if lines:
+            return lines
+    for path in data.get("strokes") or []:
+        pts = svg_path_to_points(path, samples_per_curve=12)
+        if len(pts) >= 2:
+            lines.append(pts)
+    return lines
+
+
 def _draw_strokes(
     c: canvas.Canvas,
     x: float,
@@ -98,53 +131,41 @@ def _draw_strokes(
     char: str,
     step: int | None,
 ) -> bool:
-    """
-    Draw cumulative strokes 1..step (or all if step is None) inside cell.
-    Returns True if stroke data was available.
-    """
-    data = get_stroke_data(char)
-    if not data or not data.get("strokes"):
+    """Draw cumulative strokes 1..step. Returns True if data drawn."""
+    lines = _stroke_polylines(char)
+    if not lines:
         return False
-    strokes = data["strokes"]
-    n = len(strokes)
-    upto = n if step is None else max(1, min(int(step), n))
-
-    pad = size * 0.08
-    box = size - 2 * pad
-
-    def map_pt(px: float, py: float) -> tuple[float, float]:
-        # hanzi-writer: 0..1024, y down → reportlab y up
-        rx = x + pad + (px / 1024.0) * box
-        ry = y + pad + box - (py / 1024.0) * box
-        return rx, ry
+    n = len(lines)
+    if step is None or step <= 0:
+        upto = n
+    else:
+        upto = max(1, min(int(step), n))
 
     c.setLineCap(1)
     c.setLineJoin(1)
     for si in range(upto):
-        path = strokes[si]
-        pts = svg_path_to_points(path)
+        pts = lines[si]
         if len(pts) < 2:
             continue
-        # earlier strokes lighter gray; current stroke slightly darker
-        if si < upto - 1:
-            c.setStrokeColor(colors.Color(0.72, 0.72, 0.76))
-            c.setLineWidth(max(1.0, size * 0.028))
+        is_current = si == upto - 1
+        if is_current:
+            c.setStrokeColor(colors.Color(0.15, 0.15, 0.18))
+            c.setLineWidth(max(1.8, size * 0.055))
         else:
-            c.setStrokeColor(colors.Color(0.35, 0.35, 0.4))
-            c.setLineWidth(max(1.2, size * 0.034))
-        p0 = map_pt(*pts[0])
-        c.pathBegin() if False else None  # noqa — keep simple line segments
+            c.setStrokeColor(colors.Color(0.62, 0.62, 0.68))
+            c.setLineWidth(max(1.2, size * 0.04))
+        p0 = _map_pt(pts[0][0], pts[0][1], x, y, size)
         path_obj = c.beginPath()
-        path_obj.moveTo(*p0)
-        for pt in pts[1:]:
-            path_obj.lineTo(*map_pt(*pt))
+        path_obj.moveTo(p0[0], p0[1])
+        for px, py in pts[1:]:
+            q = _map_pt(px, py, x, y, size)
+            path_obj.lineTo(q[0], q[1])
         c.drawPath(path_obj, stroke=1, fill=0)
 
-    # small step label
-    if step is not None and n > 0:
-        c.setFillColor(colors.Color(0.55, 0.35, 0.35))
-        c.setFont("Helvetica", max(6, size * 0.12))
-        c.drawRightString(x + size - 2, y + 2, f"{upto}/{n}")
+    # step badge
+    c.setFillColor(colors.Color(0.7, 0.25, 0.25))
+    c.setFont("Helvetica", max(7, min(11, size * 0.14)))
+    c.drawRightString(x + size - 3, y + 3, f"{upto}/{n}")
     return True
 
 
@@ -176,7 +197,8 @@ def build_zitie_pdf(
         style_mode = meta.get("style") or "trace"
         if meta.get("font"):
             meta_font = meta["font"]
-        step = int(meta["step"]) if meta.get("step", "").isdigit() else None
+        step_raw = meta.get("step") or ""
+        step = int(step_raw) if step_raw.isdigit() else None
         cells.append(
             {
                 "ch": ch,
@@ -271,11 +293,14 @@ def build_zitie_pdf(
                 ch = cell_info["ch"]
                 if cell_info["style"] == "stroke":
                     ok = _draw_strokes(c, x, y, cell, ch, cell_info.get("step"))
-                    if not ok and cell_info.get("trace"):
-                        # fallback to glyph if no stroke data
-                        c.setFillColor(colors.Color(0.78, 0.78, 0.82))
-                        c.setFont(font, cell * 0.68)
-                        c.drawCentredString(x + cell / 2, y + cell * 0.22, ch)
+                    if not ok:
+                        # 无笔画数据时仅显示淡字 + 提示，避免「多格同一完整字」误解
+                        c.setFillColor(colors.Color(0.85, 0.85, 0.88))
+                        c.setFont(font, cell * 0.5)
+                        c.drawCentredString(x + cell / 2, y + cell * 0.28, ch)
+                        c.setFillColor(colors.Color(0.75, 0.4, 0.4))
+                        c.setFont("Helvetica", max(6, cell * 0.1))
+                        c.drawCentredString(x + cell / 2, y + 4, "no stroke")
                 elif cell_info.get("trace"):
                     c.setFillColor(colors.Color(0.78, 0.78, 0.82))
                     c.setFont(font, cell * 0.68)
