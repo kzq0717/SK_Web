@@ -11,7 +11,7 @@ class QuizGenerateRequest(BaseModel):
     grade: str = Field("g2", description="年级 code，如 g2")
     skill_code: str = Field(..., description="题型 code")
     count: int = Field(30, ge=1, le=200)
-    columns: int = Field(2, ge=1, le=3, description="A4 分栏数")
+    columns: int = Field(2, ge=1, le=4, description="A4 分栏数（1-4）")
     seed: Optional[int] = None
     title: Optional[str] = None
 

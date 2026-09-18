@@ -118,7 +118,7 @@ def _render_print_html(
     with_answers: bool,
     show_seq: bool = False,
 ) -> str:
-    cols = max(1, min(columns, 3))
+    cols = max(1, min(columns, 4))
     cells = []
     for it in items:
         ans = f'<span class="ans">（{it.answer}）</span>' if with_answers else ""
@@ -129,6 +129,7 @@ def _render_print_html(
         )
     body = "\n".join(cells)
     mode = "答案卷" if with_answers else "练习卷"
+    body_fs = 11 if cols >= 4 else (12 if cols == 3 else 14)
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -141,7 +142,7 @@ def _render_print_html(
     font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
     color: #111;
     margin: 0;
-    font-size: 14px;
+    font-size: {body_fs}px;
   }}
   .sheet {{ max-width: 210mm; margin: 0 auto; padding: 8px 4px; }}
   .header {{

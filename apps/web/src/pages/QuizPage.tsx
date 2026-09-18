@@ -162,6 +162,7 @@ export default function QuizPage() {
               <option value={1}>1 栏</option>
               <option value={2}>2 栏</option>
               <option value={3}>3 栏</option>
+              <option value={4}>4 栏</option>
             </select>
           </div>
           <div className="check-row">

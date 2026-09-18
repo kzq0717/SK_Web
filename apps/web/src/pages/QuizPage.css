@@ -189,6 +189,9 @@
 .quiz-page .preview-grid.cols-3 {
   grid-template-columns: 1fr 1fr 1fr;
 }
+.quiz-page .preview-grid.cols-4 {
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+}
 
 .quiz-page .q-item {
   font-size: 0.92rem;

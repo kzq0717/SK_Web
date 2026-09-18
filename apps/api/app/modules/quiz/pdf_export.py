@@ -76,7 +76,7 @@ def build_quiz_pdf(
     多栏时按「先纵向填满再下一栏」排布。
     """
     font = _register_font()
-    cols = max(1, min(int(columns or 2), 3))
+    cols = max(1, min(int(columns or 2), 4))
     buf = io.BytesIO()
 
     doc = SimpleDocTemplate(
@@ -107,12 +107,14 @@ def build_quiz_pdf(
         textColor=colors.Color(0.3, 0.3, 0.3),
     )
     # 序号与题目同一段落，禁止在序号后优先断行
+    q_font = 11 if cols >= 4 else (11 if cols == 3 else 12)
+    q_lead = 16 if cols >= 4 else (18 if cols == 3 else 20)
     q_style = ParagraphStyle(
         "QuizQ",
         parent=styles["Normal"],
         fontName=font,
-        fontSize=12,
-        leading=20,
+        fontSize=q_font,
+        leading=q_lead,
         spaceBefore=1,
         spaceAfter=2,
     )
