@@ -9,15 +9,20 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from app.core.config import settings
-
 _CACHE: dict[str, dict[str, Any] | None] = {}
 _CDN = "https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0.1/{char}.json"
 
 
 def _cache_dir() -> Path:
-    root = Path(getattr(settings, "STORAGE_ROOT", "./storage") or "./storage")
-    d = root / "stroke_cache"
+    # prefer apps/api/storage when running from api cwd
+    for cand in (Path("storage"), Path(__file__).resolve().parents[3] / "storage", Path("./storage")):
+        try:
+            d = cand / "stroke_cache"
+            d.mkdir(parents=True, exist_ok=True)
+            return d
+        except Exception:
+            continue
+    d = Path("/tmp/sk_stroke_cache")
     d.mkdir(parents=True, exist_ok=True)
     return d
 
