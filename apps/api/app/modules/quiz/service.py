@@ -30,7 +30,6 @@ def create_quiz_set(
     skill_code: str,
     count: int,
     columns: int = 2,
-    show_seq: bool = False,
     seed: Optional[int] = None,
     title: Optional[str] = None,
 ) -> QuizSet:
@@ -59,7 +58,6 @@ def create_quiz_set(
         count=len(items_data),
         seed=seed,
         columns=columns,
-        show_seq=bool(show_seq),
         created_at=datetime.utcnow(),
     )
     db.add(qset)

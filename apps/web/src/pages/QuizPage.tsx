@@ -64,7 +64,6 @@ export default function QuizPage() {
         skill_code: skillCode,
         count,
         columns,
-        show_seq: !noSeq,
       })
       setResult(res)
       setShowAnswers(false)
@@ -197,23 +196,23 @@ export default function QuizPage() {
             <button className="btn-ghost" onClick={() => setShowAnswers((v) => !v)}>
               {showAnswers ? '隐藏答案' : '显示答案'}
             </button>
-            <a className="btn-primary" href={printUrl(result.set_id, false)} target="_blank" rel="noreferrer">
+            <a className="btn-primary" href={printUrl(result.set_id, false, !noSeq)} target="_blank" rel="noreferrer">
               打印练习卷
             </a>
-            <a className="btn-primary outline" href={printUrl(result.set_id, true)} target="_blank" rel="noreferrer">
+            <a className="btn-primary outline" href={printUrl(result.set_id, true, !noSeq)} target="_blank" rel="noreferrer">
               打印答案卷
             </a>
-            <a className="btn-primary" href={pdfUrl(result.set_id, false)} target="_blank" rel="noreferrer">
+            <a className="btn-primary" href={pdfUrl(result.set_id, false, !noSeq)} target="_blank" rel="noreferrer">
               导出 PDF 练习卷
             </a>
-            <a className="btn-primary outline" href={pdfUrl(result.set_id, true)} target="_blank" rel="noreferrer">
+            <a className="btn-primary outline" href={pdfUrl(result.set_id, true, !noSeq)} target="_blank" rel="noreferrer">
               导出 PDF 答案卷
             </a>
           </div>
           <div className={`preview-grid cols-${result.columns}`}>
             {result.items.map((it) => (
               <div key={it.seq} className="q-item">
-                {result.show_seq ? <span className="q-no">{it.seq}.</span> : null}
+                {!noSeq ? <span className="q-no">{it.seq}.</span> : null}
                 <span>{it.prompt}</span>
                 {showAnswers && <span className="q-ans">→ {it.answer}</span>}
               </div>
@@ -237,13 +236,13 @@ export default function QuizPage() {
                   </span>
                 </div>
                 <div className="hist-actions">
-                  <a href={printUrl(h.set_id, false)} target="_blank" rel="noreferrer">
+                  <a href={printUrl(h.set_id, false, !noSeq)} target="_blank" rel="noreferrer">
                     打印
                   </a>
-                  <a href={pdfUrl(h.set_id, false)} target="_blank" rel="noreferrer">
+                  <a href={pdfUrl(h.set_id, false, !noSeq)} target="_blank" rel="noreferrer">
                     PDF
                   </a>
-                  <a href={pdfUrl(h.set_id, true)} target="_blank" rel="noreferrer">
+                  <a href={pdfUrl(h.set_id, true, !noSeq)} target="_blank" rel="noreferrer">
                     答案PDF
                   </a>
                 </div>

@@ -35,7 +35,6 @@ export interface QuizSet {
   title: string
   count: number
   columns: number
-  show_seq?: boolean
   created_at: string
   items: QuizItem[]
 }
@@ -61,7 +60,6 @@ export async function generateQuiz(body: {
   skill_code: string
   count: number
   columns?: number
-  show_seq?: boolean
   title?: string
 }): Promise<QuizSet> {
   const { data } = await client.post<QuizSet>('/quiz/generate', body)
@@ -78,10 +76,10 @@ export async function getQuizSet(setId: string): Promise<QuizSet> {
   return data
 }
 
-export function printUrl(setId: string, withAnswers = false): string {
-  return `/api/quiz/sets/${setId}/print?answers=${withAnswers ? 1 : 0}`
+export function printUrl(setId: string, withAnswers = false, showSeq = false): string {
+  return `/api/quiz/sets/${setId}/print?answers=${withAnswers ? 1 : 0}&show_seq=${showSeq ? 1 : 0}`
 }
 
-export function pdfUrl(setId: string, withAnswers = false): string {
-  return `/api/quiz/sets/${setId}/pdf?answers=${withAnswers ? 1 : 0}`
+export function pdfUrl(setId: string, withAnswers = false, showSeq = false): string {
+  return `/api/quiz/sets/${setId}/pdf?answers=${withAnswers ? 1 : 0}&show_seq=${showSeq ? 1 : 0}`
 }

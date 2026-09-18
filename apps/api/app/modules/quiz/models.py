@@ -29,8 +29,6 @@ class QuizSet(Base):
     # 打印相关
     columns: Mapped[int] = mapped_column(Integer, default=2)  # A4 分栏
     show_blank_line: Mapped[bool] = mapped_column(Boolean, default=True)
-    # True=显示题号；False=不显示序号（默认不需要序号）
-    show_seq: Mapped[bool] = mapped_column(Boolean, default=False)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 

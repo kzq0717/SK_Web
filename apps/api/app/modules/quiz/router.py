@@ -36,7 +36,6 @@ def generate(body: QuizGenerateRequest, db: Session = Depends(get_db)):
             skill_code=body.skill_code,
             count=body.count,
             columns=body.columns,
-            show_seq=body.show_seq,
             seed=body.seed,
             title=body.title,
         )
@@ -53,7 +52,6 @@ def generate(body: QuizGenerateRequest, db: Session = Depends(get_db)):
         title=qset.title,
         count=qset.count,
         columns=qset.columns,
-        show_seq=bool(getattr(qset, "show_seq", False)),
         created_at=qset.created_at,
         items=[
             QuizItemOut(
@@ -99,7 +97,6 @@ def get_set(set_id: str, db: Session = Depends(get_db)):
         title=qset.title,
         count=qset.count,
         columns=qset.columns,
-        show_seq=bool(getattr(qset, "show_seq", False)),
         created_at=qset.created_at,
         items=[
             QuizItemOut(
@@ -223,11 +220,13 @@ def _render_print_html(
 def print_sheet(
     set_id: str,
     answers: int = 0,
+    show_seq: int = 0,
     db: Session = Depends(get_db),
 ):
     """
     A4 友好打印页。
-    answers=0 练习卷（无答案）；answers=1 答案卷。
+    answers=0 练习卷；answers=1 答案卷。
+    show_seq=0 不显示题号（默认）；show_seq=1 显示题号。
     """
     qset = service.get_set(db, set_id)
     if not qset:
@@ -239,7 +238,7 @@ def print_sheet(
         items=items,
         columns=qset.columns or 2,
         with_answers=bool(answers),
-        show_seq=bool(getattr(qset, "show_seq", False)),
+        show_seq=bool(show_seq),
     )
     return HTMLResponse(content=html)
 
@@ -248,11 +247,13 @@ def print_sheet(
 def export_pdf(
     set_id: str,
     answers: int = 0,
+    show_seq: int = 0,
     db: Session = Depends(get_db),
 ):
     """
     导出 A4 PDF。
     answers=0 练习卷；answers=1 答案卷。
+    show_seq=0 不显示题号（默认）；show_seq=1 显示题号。
     """
     qset = service.get_set(db, set_id)
     if not qset:
@@ -265,7 +266,7 @@ def export_pdf(
             items=items,
             columns=qset.columns or 2,
             with_answers=bool(answers),
-            show_seq=bool(getattr(qset, "show_seq", False)),
+            show_seq=bool(show_seq),
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"PDF 生成失败: {e}") from e
