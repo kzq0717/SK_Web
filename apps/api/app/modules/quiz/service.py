@@ -35,6 +35,7 @@ def create_quiz_set(
     content: Optional[str] = None,
     grid_type: Optional[str] = "tian",
     trace: bool = True,
+    font_path: Optional[str] = None,
 ) -> QuizSet:
     skill = resolve_skill(subject, skill_code)
     if not skill:
@@ -47,6 +48,7 @@ def create_quiz_set(
         params["content"] = content or ""
         params["grid_type"] = (grid_type or "tian").strip()
         params["trace"] = bool(trace)
+        params["font_path"] = font_path or ""
         # count ignored; driven by content length
         count = max(1, len([c for c in (content or "") if not c.isspace()]) or 1)
 

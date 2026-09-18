@@ -313,3 +313,14 @@
   color: rgba(220, 220, 230, 0.55);
   font-family: "KaiTi", "STKaiti", "SimSun", serif;
 }
+
+.quiz-page .font-select {
+  width: 100%;
+  max-width: 480px;
+  background: rgba(0, 20, 35, 0.8);
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  color: #e8fbff;
+  border-radius: 10px;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.95rem;
+}

@@ -106,13 +106,19 @@ def gen_chinese_zitie(
     chars = chars[:max_cells]
     grid_type = (params.get("grid_type") or "tian").strip()
     trace = "1" if params.get("trace", True) else "0"
+    font_path = (params.get("font_path") or "").strip()
+    # analysis keeps path for PDF re-export (escape semicolons)
+    font_token = font_path.replace(";", "")
     items = []
     for ch in chars:
+        meta = f"grid={grid_type};trace={trace}"
+        if font_token:
+            meta += f";font={font_token}"
         items.append(
             {
                 "prompt": ch,
                 "answer": ch,
-                "analysis": f"grid={grid_type};trace={trace}",
+                "analysis": meta,
                 "difficulty": "normal",
             }
         )

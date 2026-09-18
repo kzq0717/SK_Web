@@ -19,6 +19,7 @@ class QuizGenerateRequest(BaseModel):
     content: Optional[str] = Field(None, description="字帖练习文字")
     grid_type: Optional[str] = Field("tian", description="tian|mi|fang 田字格/米字格/方格")
     trace: Optional[bool] = Field(True, description="是否描红（浅灰范字）")
+    font_path: Optional[str] = Field(None, description="本机字体路径或名称")
 
     @field_validator("trace", mode="before")
     @classmethod

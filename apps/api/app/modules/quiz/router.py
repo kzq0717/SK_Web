@@ -11,6 +11,7 @@ from app.modules.quiz import service
 from app.modules.quiz.catalog import get_catalog
 from app.modules.quiz.pdf_export import build_quiz_pdf, safe_filename
 from app.modules.quiz.zitie_pdf import build_zitie_pdf, is_zitie_set
+from app.modules.quiz.fonts_util import list_system_fonts
 from app.modules.quiz.schemas import (
     QuizGenerateRequest,
     QuizItemOut,
@@ -27,6 +28,12 @@ def catalog():
     return get_catalog()
 
 
+@router.get("/fonts")
+def fonts():
+    """本机已安装字体列表（字帖可选）。"""
+    return {"fonts": list_system_fonts()}
+
+
 @router.post("/generate", response_model=QuizSetOut)
 def generate(body: QuizGenerateRequest, db: Session = Depends(get_db)):
     try:
@@ -41,7 +48,8 @@ def generate(body: QuizGenerateRequest, db: Session = Depends(get_db)):
             title=body.title,
             content=body.content,
             grid_type=body.grid_type or "tian",
-            trace=body.trace,
+            trace=body.trace if body.trace is not None else True,
+            font_path=body.font_path,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -253,6 +261,7 @@ def export_pdf(
     set_id: str,
     answers: int = 0,
     show_seq: int = 0,
+    font_path: str | None = None,
     db: Session = Depends(get_db),
 ):
     """
@@ -271,6 +280,7 @@ def export_pdf(
                 skill_label=qset.skill_label,
                 items=items,
                 cells_per_row=qset.columns or 10,
+                font_path=font_path,
             )
         else:
             pdf_bytes = build_quiz_pdf(

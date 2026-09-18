@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Catalog,
   fetchQuizCatalog,
+  fetchQuizFonts,
   generateQuiz,
   listQuizSets,
   pdfUrl,
   printUrl,
   QuizSet,
   QuizSetListItem,
+  SystemFont,
 } from '../api/quiz'
 import './QuizPage.css'
 
@@ -23,6 +25,8 @@ export default function QuizPage() {
   const [gridType, setGridType] = useState('tian')
   const [trace, setTrace] = useState(true)
   const [cellsPerRow, setCellsPerRow] = useState(10)
+  const [fonts, setFonts] = useState<SystemFont[]>([])
+  const [fontPath, setFontPath] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<QuizSet | null>(null)
@@ -43,6 +47,15 @@ export default function QuizPage() {
       .catch((e) => setError(e.message || '加载目录失败'))
     listQuizSets()
       .then(setHistory)
+      .catch(() => {})
+    fetchQuizFonts()
+      .then((list) => {
+        setFonts(list)
+        // prefer kai/song
+        const prefer = list.find((f) => /kai|楷|song|宋|yahei|雅黑|simsun|simkai/i.test(f.name + f.path))
+        if (prefer) setFontPath(prefer.path)
+        else if (list[0]) setFontPath(list[0].path)
+      })
       .catch(() => {})
   }, [])
 
@@ -74,6 +87,7 @@ export default function QuizPage() {
             content: zitieContent || '',
             grid_type: gridType || 'tian',
             trace: trace !== false,
+            font_path: fontPath || undefined,
           }
         : {
             subject,
@@ -206,6 +220,22 @@ export default function QuizPage() {
                   描红（浅灰范字）
                 </label>
               </div>
+            </div>
+            <div className="field-row">
+              <label>字体（本机）</label>
+              <select
+                className="font-select"
+                value={fontPath}
+                onChange={(e) => setFontPath(e.target.value)}
+              >
+                <option value="">系统默认</option>
+                {fonts.map((f) => (
+                  <option key={f.id} value={f.path}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+              <p className="hint">列表来自本机已安装字体（服务器所在电脑）。楷体/宋体更适合字帖。</p>
             </div>
           </>
         )}

@@ -65,6 +65,7 @@ export async function generateQuiz(body: {
   content?: string
   grid_type?: string
   trace?: boolean
+  font_path?: string
 }): Promise<QuizSet> {
   const { data } = await client.post<QuizSet>('/quiz/generate', body)
   return data
@@ -86,4 +87,15 @@ export function printUrl(setId: string, withAnswers = false, showSeq = false): s
 
 export function pdfUrl(setId: string, withAnswers = false, showSeq = false): string {
   return `/api/quiz/sets/${setId}/pdf?answers=${withAnswers ? 1 : 0}&show_seq=${showSeq ? 1 : 0}`
+}
+
+export interface SystemFont {
+  id: string
+  name: string
+  path: string
+}
+
+export async function fetchQuizFonts(): Promise<SystemFont[]> {
+  const { data } = await client.get<{ fonts: SystemFont[] }>('/quiz/fonts')
+  return data.fonts || []
 }
