@@ -32,6 +32,7 @@ export default function QuizPage() {
   const [result, setResult] = useState<QuizSet | null>(null)
   const [history, setHistory] = useState<QuizSetListItem[]>([])
   const [showAnswers, setShowAnswers] = useState(false)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
 
   useEffect(() => {
     fetchQuizCatalog()
@@ -51,10 +52,14 @@ export default function QuizPage() {
     fetchQuizFonts()
       .then((list) => {
         setFonts(list)
-        // prefer kai/song
-        const prefer = list.find((f) => /kai|楷|song|宋|yahei|雅黑|simsun|simkai/i.test(f.name + f.path))
+        const cjk = list.filter((f) => f.cjk)
+        const prefer =
+          cjk.find((f) => /楷体|simkai|kai/i.test(f.name + f.path)) ||
+          cjk.find((f) => /宋体|simsun|song/i.test(f.name + f.path)) ||
+          cjk.find((f) => /微软雅黑|msyh|yahei/i.test(f.name + f.path)) ||
+          cjk[0] ||
+          list[0]
         if (prefer) setFontPath(prefer.path)
-        else if (list[0]) setFontPath(list[0].path)
       })
       .catch(() => {})
   }, [])
@@ -65,6 +70,7 @@ export default function QuizPage() {
   }, [catalog, subject, grade])
 
   const isZitie = skillCode === 'zitie'
+  const isChinese = subject === 'chinese'
 
   useEffect(() => {
     if (skills.length && !skills.find((s) => s.code === skillCode)) {
@@ -124,7 +130,7 @@ export default function QuizPage() {
       <section className="card wizard">
         <div className="card-header">
           <h2>① 选题配置</h2>
-          <span className="badge">数学 · 语文字帖</span>
+          <span className="badge">{isChinese ? "语文字帖" : "数学习题"}</span>
         </div>
 
         <div className="field-row">
@@ -136,7 +142,12 @@ export default function QuizPage() {
                 type="button"
                 className={`chip ${subject === s.code ? 'active' : ''} ${!s.enabled ? 'disabled' : ''}`}
                 disabled={!s.enabled}
-                onClick={() => s.enabled && setSubject(s.code)}
+                onClick={() => {
+                  if (!s.enabled) return
+                  setSubject(s.code)
+                  if (s.code === 'chinese') setSkillCode('zitie')
+                  if (s.code === 'math') setSkillCode('add_sub_within_100')
+                }}
                 title={s.enabled ? s.label : '即将支持'}
               >
                 {s.icon} {s.label}
@@ -229,13 +240,15 @@ export default function QuizPage() {
                 onChange={(e) => setFontPath(e.target.value)}
               >
                 <option value="">系统默认</option>
-                {fonts.map((f) => (
+                {(fonts.filter((f) => f.cjk).length ? fonts.filter((f) => f.cjk) : fonts).map((f) => (
                   <option key={f.id} value={f.path}>
                     {f.name}
                   </option>
                 ))}
               </select>
-              <p className="hint">列表来自本机已安装字体（服务器所在电脑）。楷体/宋体更适合字帖。</p>
+              <p className="hint">
+                优先列出本机中文字体（宋体/楷体/仿宋/微软雅黑等）。列表来自运行后端的电脑 Fonts 目录。
+              </p>
             </div>
           </>
         )}
@@ -291,21 +304,47 @@ export default function QuizPage() {
             {result.skill_label} · 共 {result.count} 题 · 已写入数据库
           </p>
           <div className="actions">
-            <button className="btn-ghost" onClick={() => setShowAnswers((v) => !v)}>
-              {showAnswers ? '隐藏答案' : '显示答案'}
+            {result.skill_code !== 'zitie' && (
+              <button className="btn-ghost" onClick={() => setShowAnswers((v) => !v)}>
+                {showAnswers ? '隐藏答案' : '显示答案'}
+              </button>
+            )}
+            <button
+              className="btn-primary"
+              type="button"
+              onClick={() =>
+                setPreviewUrl(
+                  result.skill_code === 'zitie'
+                    ? pdfUrl(result.set_id, false, false)
+                    : printUrl(result.set_id, false, !noSeq),
+                )
+              }
+            >
+              打印预览
             </button>
-            <a className="btn-primary" href={printUrl(result.set_id, false, !noSeq)} target="_blank" rel="noreferrer">
-              打印练习卷
+            {result.skill_code !== 'zitie' && (
+              <>
+                <a className="btn-primary outline" href={printUrl(result.set_id, false, !noSeq)} target="_blank" rel="noreferrer">
+                  打印练习卷
+                </a>
+                <a className="btn-primary outline" href={printUrl(result.set_id, true, !noSeq)} target="_blank" rel="noreferrer">
+                  打印答案卷
+                </a>
+              </>
+            )}
+            <a
+              className="btn-primary"
+              href={pdfUrl(result.set_id, false, !noSeq)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {result.skill_code === 'zitie' ? '导出字帖 PDF' : '导出 PDF 练习卷'}
             </a>
-            <a className="btn-primary outline" href={printUrl(result.set_id, true, !noSeq)} target="_blank" rel="noreferrer">
-              打印答案卷
-            </a>
-            <a className="btn-primary" href={pdfUrl(result.set_id, false, !noSeq)} target="_blank" rel="noreferrer">
-              导出 PDF 练习卷
-            </a>
-            <a className="btn-primary outline" href={pdfUrl(result.set_id, true, !noSeq)} target="_blank" rel="noreferrer">
-              导出 PDF 答案卷
-            </a>
+            {result.skill_code !== 'zitie' && (
+              <a className="btn-primary outline" href={pdfUrl(result.set_id, true, !noSeq)} target="_blank" rel="noreferrer">
+                导出 PDF 答案卷
+              </a>
+            )}
           </div>
           {result.skill_code === 'zitie' ? (
             <div className="zitie-preview" style={{ gridTemplateColumns: `repeat(${result.columns || 10}, 1fr)` }}>
@@ -356,6 +395,25 @@ export default function QuizPage() {
             ))}
           </ul>
         </section>
+      )}
+
+      {previewUrl && (
+        <div className="preview-modal" onClick={() => setPreviewUrl(null)}>
+          <div className="preview-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="preview-toolbar">
+              <strong>打印预览</strong>
+              <div className="preview-toolbar-actions">
+                <a className="btn-primary" href={previewUrl} target="_blank" rel="noreferrer">
+                  新窗口打开
+                </a>
+                <button type="button" className="btn-ghost" onClick={() => setPreviewUrl(null)}>
+                  关闭
+                </button>
+              </div>
+            </div>
+            <iframe title="print-preview" src={previewUrl} className="preview-frame" />
+          </div>
+        </div>
       )}
     </div>
   )

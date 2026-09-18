@@ -93,6 +93,7 @@ export interface SystemFont {
   id: string
   name: string
   path: string
+  cjk?: boolean
 }
 
 export async function fetchQuizFonts(): Promise<SystemFont[]> {
