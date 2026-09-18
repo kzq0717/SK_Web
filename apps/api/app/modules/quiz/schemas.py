@@ -12,6 +12,8 @@ class QuizGenerateRequest(BaseModel):
     skill_code: str = Field(..., description="题型 code")
     count: int = Field(30, ge=1, le=200)
     columns: int = Field(2, ge=1, le=3, description="A4 分栏数")
+    # 默认不显示序号（对应前端「不需要序号」默认勾选）
+    show_seq: bool = Field(False, description="是否显示题号")
     seed: Optional[int] = None
     title: Optional[str] = None
 
@@ -32,6 +34,7 @@ class QuizSetOut(BaseModel):
     title: str
     count: int
     columns: int
+    show_seq: bool = False
     created_at: datetime
     items: list[QuizItemOut] = []
 

@@ -68,6 +68,7 @@ def build_quiz_pdf(
     items: Sequence[Any],
     columns: int = 2,
     with_answers: bool = False,
+    show_seq: bool = False,
 ) -> bytes:
     """
     Build an A4 PDF.
@@ -141,13 +142,15 @@ def build_quiz_pdf(
     )
     story.append(Spacer(1, 6 * mm))
 
-    # 每题：序号 + 题干（+ 答案）合成一行，用不断行空格粘连序号
+    # 每题：可选序号 + 题干（+ 答案）同一行
     lines: list[str] = []
     for it in items:
         seq, prompt, answer = _item_fields(it)
-        # \u00a0 = nbsp，减少「1.」单独掉到上一行/一格的情况
         body = _esc(prompt).replace(" ", "&nbsp;")
-        line = f"<b>{seq}.</b>&nbsp;{body}"
+        if show_seq:
+            line = f"<b>{seq}.</b>&nbsp;{body}"
+        else:
+            line = body
         if with_answers:
             line += f'&nbsp;&nbsp;<font color="#0a7a4c"><b>（{_esc(answer)}）</b></font>'
         lines.append(line)

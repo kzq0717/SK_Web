@@ -36,6 +36,7 @@ def generate(body: QuizGenerateRequest, db: Session = Depends(get_db)):
             skill_code=body.skill_code,
             count=body.count,
             columns=body.columns,
+            show_seq=body.show_seq,
             seed=body.seed,
             title=body.title,
         )
@@ -52,6 +53,7 @@ def generate(body: QuizGenerateRequest, db: Session = Depends(get_db)):
         title=qset.title,
         count=qset.count,
         columns=qset.columns,
+        show_seq=bool(getattr(qset, "show_seq", False)),
         created_at=qset.created_at,
         items=[
             QuizItemOut(
@@ -97,6 +99,7 @@ def get_set(set_id: str, db: Session = Depends(get_db)):
         title=qset.title,
         count=qset.count,
         columns=qset.columns,
+        show_seq=bool(getattr(qset, "show_seq", False)),
         created_at=qset.created_at,
         items=[
             QuizItemOut(
@@ -116,13 +119,15 @@ def _render_print_html(
     items: list,
     columns: int,
     with_answers: bool,
+    show_seq: bool = False,
 ) -> str:
     cols = max(1, min(columns, 3))
     cells = []
     for it in items:
         ans = f'<span class="ans">（{it.answer}）</span>' if with_answers else ""
+        no = f'<span class="no">{it.seq}.</span> ' if show_seq else ""
         cells.append(
-            f'<div class="q"><span class="no">{it.seq}.</span> '
+            f'<div class="q">{no}'
             f'<span class="prompt">{it.prompt}</span>{ans}</div>'
         )
     body = "\n".join(cells)
@@ -234,6 +239,7 @@ def print_sheet(
         items=items,
         columns=qset.columns or 2,
         with_answers=bool(answers),
+        show_seq=bool(getattr(qset, "show_seq", False)),
     )
     return HTMLResponse(content=html)
 
@@ -259,6 +265,7 @@ def export_pdf(
             items=items,
             columns=qset.columns or 2,
             with_answers=bool(answers),
+            show_seq=bool(getattr(qset, "show_seq", False)),
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"PDF 生成失败: {e}") from e

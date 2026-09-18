@@ -23,6 +23,15 @@ async def lifespan(app: FastAPI):
     logger.info("Starting %s v%s", settings.APP_NAME, settings.APP_VERSION)
     # 启动时创建表（演示用；生产请使用 Alembic 迁移）
     Base.metadata.create_all(bind=engine)
+    # best-effort add quiz_sets.show_seq for existing DBs
+    try:
+        from sqlalchemy import text
+        with engine.begin() as conn:
+            conn.execute(text(
+                "ALTER TABLE quiz_sets ADD COLUMN show_seq TINYINT(1) NOT NULL DEFAULT 0"
+            ))
+    except Exception:
+        pass
     logger.info("Database tables ensured")
     yield
     logger.info("Shutting down")

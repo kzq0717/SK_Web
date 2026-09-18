@@ -18,6 +18,7 @@ export default function QuizPage() {
   const [skillCode, setSkillCode] = useState('add_sub_within_100')
   const [count, setCount] = useState(30)
   const [columns, setColumns] = useState(2)
+  const [noSeq, setNoSeq] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<QuizSet | null>(null)
@@ -63,6 +64,7 @@ export default function QuizPage() {
         skill_code: skillCode,
         count,
         columns,
+        show_seq: !noSeq,
       })
       setResult(res)
       setShowAnswers(false)
@@ -163,6 +165,16 @@ export default function QuizPage() {
               <option value={3}>3 栏</option>
             </select>
           </div>
+          <div className="check-row">
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={noSeq}
+                onChange={(e) => setNoSeq(e.target.checked)}
+              />
+              不需要序号
+            </label>
+          </div>
         </div>
 
         {error && <div className="error-box">{error}</div>}
@@ -201,7 +213,7 @@ export default function QuizPage() {
           <div className={`preview-grid cols-${result.columns}`}>
             {result.items.map((it) => (
               <div key={it.seq} className="q-item">
-                <span className="q-no">{it.seq}.</span>
+                {result.show_seq ? <span className="q-no">{it.seq}.</span> : null}
                 <span>{it.prompt}</span>
                 {showAnswers && <span className="q-ans">→ {it.answer}</span>}
               </div>

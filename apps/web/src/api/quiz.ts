@@ -35,6 +35,7 @@ export interface QuizSet {
   title: string
   count: number
   columns: number
+  show_seq?: boolean
   created_at: string
   items: QuizItem[]
 }
@@ -60,6 +61,7 @@ export async function generateQuiz(body: {
   skill_code: string
   count: number
   columns?: number
+  show_seq?: boolean
   title?: string
 }): Promise<QuizSet> {
   const { data } = await client.post<QuizSet>('/quiz/generate', body)
