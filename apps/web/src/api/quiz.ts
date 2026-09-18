@@ -89,12 +89,21 @@ export function pdfUrl(setId: string, withAnswers = false, showSeq = false, prev
   return `/api/quiz/sets/${setId}/pdf?answers=${withAnswers ? 1 : 0}&show_seq=${showSeq ? 1 : 0}&preview=${preview ? 1 : 0}`
 }
 
-/** 打印预览地址：字帖用 inline PDF，数学用 HTML 打印页 */
-export function previewUrl(setId: string, skillCode?: string, withAnswers = false, showSeq = false): string {
-  if (skillCode === 'zitie') {
-    return pdfUrl(setId, false, false, true)
+/** 拉取 PDF 为 Blob URL，供 iframe 内嵌预览（避免 attachment 触发下载） */
+export async function fetchPdfBlobUrl(
+  setId: string,
+  withAnswers = false,
+  showSeq = false,
+): Promise<string> {
+  const url = pdfUrl(setId, withAnswers, showSeq, true)
+  const res = await fetch(url, { method: 'GET', credentials: 'same-origin' })
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    throw new Error(text || `PDF 加载失败 (${res.status})`)
   }
-  return printUrl(setId, withAnswers, showSeq)
+  const buf = await res.arrayBuffer()
+  const blob = new Blob([buf], { type: 'application/pdf' })
+  return URL.createObjectURL(blob)
 }
 
 export interface SystemFont {

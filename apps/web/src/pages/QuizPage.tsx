@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Catalog,
   fetchQuizCatalog,
+  fetchPdfBlobUrl,
   fetchQuizFonts,
   generateQuiz,
   listQuizSets,
   pdfUrl,
-  previewUrl as buildPreviewUrl,
   printUrl,
   QuizSet,
   QuizSetListItem,
@@ -313,9 +313,18 @@ export default function QuizPage() {
             <button
               className="btn-primary"
               type="button"
-              onClick={() =>
-                setPreviewSrc(buildPreviewUrl(result.set_id, result.skill_code, false, !noSeq))
-              }
+              onClick={async () => {
+                try {
+                  if (result.skill_code === 'zitie') {
+                    const blobUrl = await fetchPdfBlobUrl(result.set_id, false, false)
+                    setPreviewSrc(blobUrl)
+                  } else {
+                    setPreviewSrc(printUrl(result.set_id, false, !noSeq))
+                  }
+                } catch (e: any) {
+                  setError(e?.message || '预览加载失败')
+                }
+              }}
             >
               打印预览
             </button>
@@ -395,7 +404,15 @@ export default function QuizPage() {
       )}
 
       {previewSrc && (
-        <div className="preview-modal" onClick={() => setPreviewSrc(null)}>
+        <div
+          className="preview-modal"
+          onClick={() => {
+            if (previewSrc && previewSrc.startsWith('blob:')) {
+              URL.revokeObjectURL(previewSrc)
+            }
+            setPreviewSrc(null)
+          }}
+        >
           <div className="preview-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="preview-toolbar">
               <strong>打印预览</strong>
@@ -404,13 +421,22 @@ export default function QuizPage() {
                   type="button"
                   className="btn-primary"
                   onClick={() => {
-                    const frame = document.getElementById('sk-print-frame') as HTMLIFrameElement | null
+                    const frame = document.getElementById('sk-print-frame') as
+                      | HTMLIFrameElement
+                      | HTMLEmbedElement
+                      | null
                     try {
-                      frame?.contentWindow?.focus()
-                      frame?.contentWindow?.print()
+                      const win = (frame as HTMLIFrameElement)?.contentWindow
+                      if (win) {
+                        win.focus()
+                        win.print()
+                        return
+                      }
                     } catch {
-                      window.open(previewSrc || '', '_blank')
+                      /* ignore */
                     }
+                    // PDF embed：新窗口打开后用户可 Ctrl+P
+                    window.open(previewSrc || '', '_blank')
                   }}
                 >
                   打印
@@ -418,17 +444,36 @@ export default function QuizPage() {
                 <a className="btn-primary outline" href={previewSrc || '#'} target="_blank" rel="noreferrer">
                   新窗口打开
                 </a>
-                <button type="button" className="btn-ghost" onClick={() => setPreviewSrc(null)}>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => {
+                    if (previewSrc && previewSrc.startsWith('blob:')) {
+                      URL.revokeObjectURL(previewSrc)
+                    }
+                    setPreviewSrc(null)
+                  }}
+                >
                   关闭
                 </button>
               </div>
             </div>
-            <iframe
-              id="sk-print-frame"
-              title="print-preview"
-              src={previewSrc || undefined}
-              className="preview-frame"
-            />
+            {previewSrc?.startsWith('blob:') || previewSrc?.includes('/pdf') ? (
+              <embed
+                id="sk-print-frame"
+                title="print-preview"
+                src={previewSrc || undefined}
+                type="application/pdf"
+                className="preview-frame"
+              />
+            ) : (
+              <iframe
+                id="sk-print-frame"
+                title="print-preview"
+                src={previewSrc || undefined}
+                className="preview-frame"
+              />
+            )}
           </div>
         </div>
       )}

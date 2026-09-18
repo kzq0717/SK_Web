@@ -297,16 +297,20 @@ def export_pdf(
         raise HTTPException(status_code=500, detail=f"PDF 生成失败: {e}") from e
 
     filename = safe_filename(qset.title, bool(answers))
-    # preview=1 → inline 便于 iframe 预览；否则 attachment 触发下载
-    disp_type = "inline" if preview else "attachment"
-    disposition = f"{disp_type}; filename=\"quiz.pdf\"; filename*=UTF-8''{quote(filename)}"
+    headers = {
+        "Content-Type": "application/pdf",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    }
+    if preview:
+        # 预览：不带 Content-Disposition，避免浏览器强制下载
+        headers["Content-Disposition"] = "inline"
+    else:
+        headers["Content-Disposition"] = (
+            f"attachment; filename=\"quiz.pdf\"; filename*=UTF-8''{quote(filename)}"
+        )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={
-            "Content-Disposition": disposition,
-            "Content-Type": "application/pdf",
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "no-store",
-        },
+        headers=headers,
     )
