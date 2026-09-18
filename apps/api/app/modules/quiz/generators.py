@@ -91,9 +91,10 @@ def gen_chinese_zitie(
     count: int,
     rng: random.Random,
 ) -> list[dict[str, str]]:
-    """Split practice text into single characters for calligraphy sheet."""
+    """Split practice text into cells; optional stroke-progressive expansion."""
+    from app.modules.quiz.stroke_data import stroke_count
+
     content = (params.get("content") or "").strip()
-    # keep CJK + common punctuation; drop whitespace/newlines for grid cells
     chars: list[str] = []
     for ch in content:
         if ch.isspace():
@@ -101,27 +102,57 @@ def gen_chinese_zitie(
         chars.append(ch)
     if not chars:
         raise ValueError("请输入要练习的汉字或词语")
-    # optional max cells
-    max_cells = int(params.get("max_cells") or 200)
-    chars = chars[:max_cells]
+    max_cells = int(params.get("max_cells") or 400)
     grid_type = (params.get("grid_type") or "tian").strip()
     trace = "1" if params.get("trace", True) else "0"
     font_path = (params.get("font_path") or "").strip()
-    # analysis keeps path for PDF re-export (escape semicolons)
     font_token = font_path.replace(";", "")
-    items = []
+    # style: trace (描红) | stroke (按笔画逐步到完整字)
+    style = (params.get("style") or "trace").strip()
+    if style not in ("trace", "stroke"):
+        style = "trace"
+
+    items: list[dict[str, str]] = []
     for ch in chars:
-        meta = f"grid={grid_type};trace={trace}"
+        if len(items) >= max_cells:
+            break
+        base = f"grid={grid_type};trace={trace};style={style}"
         if font_token:
-            meta += f";font={font_token}"
-        items.append(
-            {
-                "prompt": ch,
-                "answer": ch,
-                "analysis": meta,
-                "difficulty": "normal",
-            }
-        )
+            base += f";font={font_token}"
+
+        if style == "stroke":
+            n = stroke_count(ch)
+            if n <= 0:
+                # no data → single full glyph cell
+                items.append(
+                    {
+                        "prompt": ch,
+                        "answer": ch,
+                        "analysis": base + ";step=0",
+                        "difficulty": "normal",
+                    }
+                )
+            else:
+                for step in range(1, n + 1):
+                    if len(items) >= max_cells:
+                        break
+                    items.append(
+                        {
+                            "prompt": ch,
+                            "answer": ch,
+                            "analysis": f"{base};step={step};total={n}",
+                            "difficulty": "normal",
+                        }
+                    )
+        else:
+            items.append(
+                {
+                    "prompt": ch,
+                    "answer": ch,
+                    "analysis": base,
+                    "difficulty": "normal",
+                }
+            )
     return items
 
 

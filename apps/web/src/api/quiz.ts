@@ -66,6 +66,7 @@ export async function generateQuiz(body: {
   grid_type?: string
   trace?: boolean
   font_path?: string
+  style?: string
 }): Promise<QuizSet> {
   const { data } = await client.post<QuizSet>('/quiz/generate', body)
   return data

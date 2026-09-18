@@ -1,4 +1,4 @@
-"""Calligraphy practice sheet (字帖) PDF — full A4, selectable local font."""
+"""Calligraphy practice sheet (字帖) PDF — full A4, fonts, stroke progressive mode."""
 
 from __future__ import annotations
 
@@ -15,13 +15,12 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from app.modules.quiz.fonts_util import resolve_font_path
-
+from app.modules.quiz.stroke_data import get_stroke_data, svg_path_to_points
 
 _FONT_CACHE: dict[str, str] = {}
 
 
 def _register_font(font_path: str | None = None) -> str:
-    """Register and return reportlab font name."""
     resolved = resolve_font_path(font_path) if font_path else None
     candidates: list[str] = []
     if resolved:
@@ -34,7 +33,6 @@ def _register_font(font_path: str | None = None) -> str:
             r"C:\Windows\Fonts\simhei.ttf",
             "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/truetype/arphic/uming.ttc",
             "/System/Library/Fonts/PingFang.ttc",
         ]
     )
@@ -54,22 +52,23 @@ def _register_font(font_path: str | None = None) -> str:
     return "Helvetica"
 
 
-def _parse_meta(analysis: str | None) -> tuple[str, bool, str | None]:
-    grid, trace, font = "tian", True, None
+def _parse_meta(analysis: str | None) -> dict[str, str]:
+    meta: dict[str, str] = {
+        "grid": "tian",
+        "trace": "1",
+        "style": "trace",
+        "step": "",
+        "total": "",
+        "font": "",
+    }
     if not analysis:
-        return grid, trace, font
+        return meta
     for part in analysis.split(";"):
         if "=" not in part:
             continue
         k, v = part.split("=", 1)
-        k, v = k.strip(), v.strip()
-        if k == "grid":
-            grid = v or "tian"
-        elif k == "trace":
-            trace = v != "0"
-        elif k == "font":
-            font = v or None
-    return grid, trace, font
+        meta[k.strip()] = v.strip()
+    return meta
 
 
 def _draw_grid(c: canvas.Canvas, x: float, y: float, size: float, grid_type: str) -> None:
@@ -91,6 +90,64 @@ def _draw_grid(c: canvas.Canvas, x: float, y: float, size: float, grid_type: str
     c.setDash()
 
 
+def _draw_strokes(
+    c: canvas.Canvas,
+    x: float,
+    y: float,
+    size: float,
+    char: str,
+    step: int | None,
+) -> bool:
+    """
+    Draw cumulative strokes 1..step (or all if step is None) inside cell.
+    Returns True if stroke data was available.
+    """
+    data = get_stroke_data(char)
+    if not data or not data.get("strokes"):
+        return False
+    strokes = data["strokes"]
+    n = len(strokes)
+    upto = n if step is None else max(1, min(int(step), n))
+
+    pad = size * 0.08
+    box = size - 2 * pad
+
+    def map_pt(px: float, py: float) -> tuple[float, float]:
+        # hanzi-writer: 0..1024, y down → reportlab y up
+        rx = x + pad + (px / 1024.0) * box
+        ry = y + pad + box - (py / 1024.0) * box
+        return rx, ry
+
+    c.setLineCap(1)
+    c.setLineJoin(1)
+    for si in range(upto):
+        path = strokes[si]
+        pts = svg_path_to_points(path)
+        if len(pts) < 2:
+            continue
+        # earlier strokes lighter gray; current stroke slightly darker
+        if si < upto - 1:
+            c.setStrokeColor(colors.Color(0.72, 0.72, 0.76))
+            c.setLineWidth(max(1.0, size * 0.028))
+        else:
+            c.setStrokeColor(colors.Color(0.35, 0.35, 0.4))
+            c.setLineWidth(max(1.2, size * 0.034))
+        p0 = map_pt(*pts[0])
+        c.pathBegin() if False else None  # noqa — keep simple line segments
+        path_obj = c.beginPath()
+        path_obj.moveTo(*p0)
+        for pt in pts[1:]:
+            path_obj.lineTo(*map_pt(*pt))
+        c.drawPath(path_obj, stroke=1, fill=0)
+
+    # small step label
+    if step is not None and n > 0:
+        c.setFillColor(colors.Color(0.55, 0.35, 0.35))
+        c.setFont("Helvetica", max(6, size * 0.12))
+        c.drawRightString(x + size - 2, y + 2, f"{upto}/{n}")
+    return True
+
+
 def build_zitie_pdf(
     *,
     title: str,
@@ -100,10 +157,11 @@ def build_zitie_pdf(
     page_title: str | None = None,
     font_path: str | None = None,
 ) -> bytes:
-    chars: list[str] = []
+    cells: list[dict[str, Any]] = []
     grid_type = "tian"
-    trace = True
     meta_font = None
+    style_mode = "trace"
+
     for it in items:
         if isinstance(it, dict):
             ch = (it.get("prompt") or "")[:1]
@@ -113,16 +171,27 @@ def build_zitie_pdf(
             analysis = getattr(it, "analysis", None)
         if not ch:
             continue
-        chars.append(ch)
-        grid_type, trace, meta_font = _parse_meta(analysis)
+        meta = _parse_meta(analysis)
+        grid_type = meta.get("grid") or "tian"
+        style_mode = meta.get("style") or "trace"
+        if meta.get("font"):
+            meta_font = meta["font"]
+        step = int(meta["step"]) if meta.get("step", "").isdigit() else None
+        cells.append(
+            {
+                "ch": ch,
+                "trace": meta.get("trace", "1") != "0",
+                "style": style_mode,
+                "step": step,
+            }
+        )
 
-    if not chars:
+    if not cells:
         raise ValueError("没有可练习的汉字")
 
     font = _register_font(font_path or meta_font)
     cols = max(4, min(int(cells_per_row or 10), 12))
 
-    # ---- page geometry: fill A4 ----
     page_w, page_h = A4
     margin_x = 12 * mm
     margin_top = 14 * mm
@@ -132,32 +201,26 @@ def build_zitie_pdf(
 
     usable_w = page_w - 2 * margin_x
     usable_h = page_h - margin_top - margin_bottom - header_h - footer_h
-
     gap = 2.2 * mm
-    # cell size from column count (width-driven)
     cell_w = (usable_w - gap * (cols - 1)) / cols
-    # how many rows fit with this cell size
     rows_fit = max(1, int((usable_h + gap) / (cell_w + gap)))
-    # re-expand cell height to use remaining vertical space evenly
     cell = min(cell_w, (usable_h - gap * (rows_fit - 1)) / rows_fit)
-    # center grid block horizontally & vertically in body
     grid_w = cols * cell + (cols - 1) * gap
     grid_h = rows_fit * cell + (rows_fit - 1) * gap
     origin_x = margin_x + (usable_w - grid_w) / 2
     body_top = page_h - margin_top - header_h
-    origin_y_top = body_top - (usable_h - grid_h) / 2  # top of first row
+    origin_y_top = body_top - (usable_h - grid_h) / 2
 
     cells_per_page = cols * rows_fit
-    total_pages = max(1, math.ceil(len(chars) / cells_per_page))
-
+    total_pages = max(1, math.ceil(len(cells) / cells_per_page))
     grid_label = {"tian": "田字格", "mi": "米字格", "fang": "方格"}.get(grid_type, "田字格")
+    style_label = "笔画渐进" if style_mode == "stroke" else "描红"
 
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     c.setTitle(title or "字帖")
 
     def draw_page_chrome(page_no: int) -> None:
-        # outer soft frame
         c.setStrokeColor(colors.Color(0.85, 0.55, 0.55))
         c.setLineWidth(0.8)
         c.roundRect(
@@ -169,31 +232,25 @@ def build_zitie_pdf(
             stroke=1,
             fill=0,
         )
-        # title
         c.setFillColor(colors.Color(0.12, 0.1, 0.12))
         c.setFont(font, 16)
-        t = page_title or title or "字帖练习"
-        c.drawCentredString(page_w / 2, page_h - margin_top - 12, t)
-        # subtitle
+        c.drawCentredString(page_w / 2, page_h - margin_top - 12, page_title or title or "字帖练习")
         c.setFont(font, 9)
         c.setFillColor(colors.Color(0.4, 0.35, 0.35))
         c.drawCentredString(
             page_w / 2,
             page_h - margin_top - 26,
-            f"{skill_label}  ·  {grid_label}  ·  共 {len(chars)} 字"
+            f"{skill_label}  ·  {grid_label}  ·  {style_label}  ·  共 {len(cells)} 格"
             + (f"  ·  {page_no}/{total_pages}" if total_pages > 1 else ""),
         )
-        # name line
         c.setFillColor(colors.Color(0.25, 0.25, 0.28))
         c.setFont(font, 10)
         y_info = page_h - margin_top - 42
         c.drawString(margin_x, y_info, "姓名：______________")
         c.drawString(margin_x + 70 * mm, y_info, "日期：______________")
-        # divider
         c.setStrokeColor(colors.Color(0.75, 0.35, 0.35))
         c.setLineWidth(1.0)
         c.line(margin_x, body_top + 2 * mm, page_w - margin_x, body_top + 2 * mm)
-        # footer
         c.setFont(font, 8)
         c.setFillColor(colors.Color(0.55, 0.55, 0.55))
         c.drawCentredString(page_w / 2, margin_bottom - 6, "SK Platform · 字帖练习")
@@ -202,20 +259,26 @@ def build_zitie_pdf(
     for page in range(1, total_pages + 1):
         draw_page_chrome(page)
         for r in range(rows_fit):
-            if idx >= len(chars):
+            if idx >= len(cells):
                 break
             y = origin_y_top - (r + 1) * cell - r * gap
             for col in range(cols):
-                if idx >= len(chars):
+                if idx >= len(cells):
                     break
                 x = origin_x + col * (cell + gap)
+                cell_info = cells[idx]
                 _draw_grid(c, x, y, cell, grid_type)
-                ch = chars[idx]
-                if trace:
+                ch = cell_info["ch"]
+                if cell_info["style"] == "stroke":
+                    ok = _draw_strokes(c, x, y, cell, ch, cell_info.get("step"))
+                    if not ok and cell_info.get("trace"):
+                        # fallback to glyph if no stroke data
+                        c.setFillColor(colors.Color(0.78, 0.78, 0.82))
+                        c.setFont(font, cell * 0.68)
+                        c.drawCentredString(x + cell / 2, y + cell * 0.22, ch)
+                elif cell_info.get("trace"):
                     c.setFillColor(colors.Color(0.78, 0.78, 0.82))
-                    fs = cell * 0.68
-                    c.setFont(font, fs)
-                    # baseline approx for CJK centering
+                    c.setFont(font, cell * 0.68)
                     c.drawCentredString(x + cell / 2, y + cell * 0.22, ch)
                 idx += 1
         c.showPage()

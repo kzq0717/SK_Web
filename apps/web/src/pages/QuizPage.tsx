@@ -28,6 +28,7 @@ export default function QuizPage() {
   const [cellsPerRow, setCellsPerRow] = useState(10)
   const [fonts, setFonts] = useState<SystemFont[]>([])
   const [fontPath, setFontPath] = useState('')
+  const [zitieStyle, setZitieStyle] = useState<'trace' | 'stroke'>('trace')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<QuizSet | null>(null)
@@ -95,6 +96,7 @@ export default function QuizPage() {
             grid_type: gridType || 'tian',
             trace: trace !== false,
             font_path: fontPath || undefined,
+            style: zitieStyle || 'trace',
           }
         : {
             subject,
@@ -228,10 +230,25 @@ export default function QuizPage() {
               </div>
               <div className="check-row">
                 <label className="check-label">
-                  <input type="checkbox" checked={trace} onChange={(e) => setTrace(e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={trace}
+                    onChange={(e) => setTrace(e.target.checked)}
+                    disabled={zitieStyle === 'stroke'}
+                  />
                   描红（浅灰范字）
                 </label>
               </div>
+            </div>
+            <div className="field-row">
+              <label>字体样式</label>
+              <select value={zitieStyle} onChange={(e) => setZitieStyle(e.target.value as 'trace' | 'stroke')}>
+                <option value="trace">描红（完整字浅灰）</option>
+                <option value="stroke">按笔画逐步到完整字</option>
+              </select>
+              <p className="hint">
+                「笔画渐进」会为每个字生成多格：第 1 笔 → 第 1～2 笔 → … → 完整字（需联网拉取笔画数据，首次较慢）。
+              </p>
             </div>
             <div className="field-row">
               <label>字体（本机）</label>

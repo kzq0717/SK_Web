@@ -50,6 +50,7 @@ def generate(body: QuizGenerateRequest, db: Session = Depends(get_db)):
             grid_type=body.grid_type or "tian",
             trace=body.trace if body.trace is not None else True,
             font_path=body.font_path,
+            style=getattr(body, "style", None) or "trace",
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
