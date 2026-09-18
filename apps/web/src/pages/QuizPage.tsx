@@ -6,6 +6,7 @@ import {
   generateQuiz,
   listQuizSets,
   pdfUrl,
+  previewUrl as buildPreviewUrl,
   printUrl,
   QuizSet,
   QuizSetListItem,
@@ -32,7 +33,7 @@ export default function QuizPage() {
   const [result, setResult] = useState<QuizSet | null>(null)
   const [history, setHistory] = useState<QuizSetListItem[]>([])
   const [showAnswers, setShowAnswers] = useState(false)
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [previewSrc, setPreviewSrc] = useState<string | null>(null)
 
   useEffect(() => {
     fetchQuizCatalog()
@@ -313,11 +314,7 @@ export default function QuizPage() {
               className="btn-primary"
               type="button"
               onClick={() =>
-                setPreviewUrl(
-                  result.skill_code === 'zitie'
-                    ? pdfUrl(result.set_id, false, false)
-                    : printUrl(result.set_id, false, !noSeq),
-                )
+                setPreviewSrc(buildPreviewUrl(result.set_id, result.skill_code, false, !noSeq))
               }
             >
               打印预览
@@ -397,21 +394,41 @@ export default function QuizPage() {
         </section>
       )}
 
-      {previewUrl && (
-        <div className="preview-modal" onClick={() => setPreviewUrl(null)}>
+      {previewSrc && (
+        <div className="preview-modal" onClick={() => setPreviewSrc(null)}>
           <div className="preview-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="preview-toolbar">
               <strong>打印预览</strong>
               <div className="preview-toolbar-actions">
-                <a className="btn-primary" href={previewUrl} target="_blank" rel="noreferrer">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    const frame = document.getElementById('sk-print-frame') as HTMLIFrameElement | null
+                    try {
+                      frame?.contentWindow?.focus()
+                      frame?.contentWindow?.print()
+                    } catch {
+                      window.open(previewSrc || '', '_blank')
+                    }
+                  }}
+                >
+                  打印
+                </button>
+                <a className="btn-primary outline" href={previewSrc || '#'} target="_blank" rel="noreferrer">
                   新窗口打开
                 </a>
-                <button type="button" className="btn-ghost" onClick={() => setPreviewUrl(null)}>
+                <button type="button" className="btn-ghost" onClick={() => setPreviewSrc(null)}>
                   关闭
                 </button>
               </div>
             </div>
-            <iframe title="print-preview" src={previewUrl} className="preview-frame" />
+            <iframe
+              id="sk-print-frame"
+              title="print-preview"
+              src={previewSrc || undefined}
+              className="preview-frame"
+            />
           </div>
         </div>
       )}

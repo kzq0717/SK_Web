@@ -262,12 +262,14 @@ def export_pdf(
     answers: int = 0,
     show_seq: int = 0,
     font_path: str | None = None,
+    preview: int = 0,
     db: Session = Depends(get_db),
 ):
     """
     导出 A4 PDF。
     answers=0 练习卷；answers=1 答案卷。
     show_seq=0 不显示题号（默认）；show_seq=1 显示题号。
+    preview=1 时 Content-Disposition: inline，供页面内嵌预览（不强制下载）。
     """
     qset = service.get_set(db, set_id)
     if not qset:
@@ -295,10 +297,16 @@ def export_pdf(
         raise HTTPException(status_code=500, detail=f"PDF 生成失败: {e}") from e
 
     filename = safe_filename(qset.title, bool(answers))
-    # RFC 5987 for Chinese filenames
-    disposition = f"attachment; filename=\"quiz.pdf\"; filename*=UTF-8''{quote(filename)}"
+    # preview=1 → inline 便于 iframe 预览；否则 attachment 触发下载
+    disp_type = "inline" if preview else "attachment"
+    disposition = f"{disp_type}; filename=\"quiz.pdf\"; filename*=UTF-8''{quote(filename)}"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": disposition},
+        headers={
+            "Content-Disposition": disposition,
+            "Content-Type": "application/pdf",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
     )

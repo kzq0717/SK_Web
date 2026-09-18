@@ -85,8 +85,16 @@ export function printUrl(setId: string, withAnswers = false, showSeq = false): s
   return `/api/quiz/sets/${setId}/print?answers=${withAnswers ? 1 : 0}&show_seq=${showSeq ? 1 : 0}`
 }
 
-export function pdfUrl(setId: string, withAnswers = false, showSeq = false): string {
-  return `/api/quiz/sets/${setId}/pdf?answers=${withAnswers ? 1 : 0}&show_seq=${showSeq ? 1 : 0}`
+export function pdfUrl(setId: string, withAnswers = false, showSeq = false, preview = false): string {
+  return `/api/quiz/sets/${setId}/pdf?answers=${withAnswers ? 1 : 0}&show_seq=${showSeq ? 1 : 0}&preview=${preview ? 1 : 0}`
+}
+
+/** 打印预览地址：字帖用 inline PDF，数学用 HTML 打印页 */
+export function previewUrl(setId: string, skillCode?: string, withAnswers = false, showSeq = false): string {
+  if (skillCode === 'zitie') {
+    return pdfUrl(setId, false, false, true)
+  }
+  return printUrl(setId, withAnswers, showSeq)
 }
 
 export interface SystemFont {
