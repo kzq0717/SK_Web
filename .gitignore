@@ -48,3 +48,6 @@ Thumbs.db
 .coverage
 htmlcov/
 apps/api/*.png
+
+# runtime pids/logs
+scripts/.run/

@@ -1,0 +1,10 @@
+@echo off
+REM Shared paths for Windows scripts. Call from other .bat via: call "%~dp0lib-common.bat"
+set "SK_ROOT=%~dp0.."
+for %%I in ("%SK_ROOT%") do set "SK_ROOT=%%~fI"
+set "API_DIR=%SK_ROOT%\apps\api"
+set "WEB_DIR=%SK_ROOT%\apps\web"
+set "RUN_DIR=%SK_ROOT%\scripts\.run"
+set "API_PORT=8000"
+set "WEB_PORT=5173"
+if not exist "%RUN_DIR%" mkdir "%RUN_DIR%"

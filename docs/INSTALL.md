@@ -246,6 +246,37 @@ npm run dev
 
 ---
 
+
+
+---
+
+## 7.1 启动 / 重启脚本
+
+项目提供 Windows（`.bat`）与 macOS/Linux（`.sh`）脚本，位于 `scripts/`。
+
+| 操作 | Windows | macOS / Linux |
+|------|---------|----------------|
+| 一键启动前后端 | `scripts\start-all.bat` | `./scripts/start-all.sh` |
+| 一键重启 | `scripts\restart-all.bat` | `./scripts/restart-all.sh` |
+| 一键停止 | `scripts\stop-all.bat` | `./scripts/stop-all.sh` |
+| 仅启动后端 | `scripts\start-api.bat` | `./scripts/start-api.sh` |
+| 仅重启后端 | `scripts\restart-api.bat` | `./scripts/restart-api.sh` |
+| 仅停止后端 | `scripts\stop-api.bat` | `./scripts/stop-api.sh` |
+| 仅启动前端 | `scripts\start-web.bat` | `./scripts/start-web.sh` |
+| 仅重启前端 | `scripts\restart-web.bat` | `./scripts/restart-web.sh` |
+| 仅停止前端 | `scripts\stop-web.bat` | `./scripts/stop-web.sh` |
+
+**说明：**
+
+- 后端默认端口 **8000**，前端 **5173**（可用环境变量 `API_PORT` / `WEB_PORT` 覆盖，Linux 脚本）。
+- Windows：后端/前端在独立 `cmd` 窗口中运行（窗口标题 `SK-API` / `SK-WEB`），停止脚本会按端口结束进程。
+- Linux：后台 `nohup` 运行，PID 与日志在 `scripts/.run/`（`api.pid`、`web.pid`、`api.log`、`web.log`）。
+- 后端优先使用 `apps/api/.venv`；若无 `.env` 会自动从 `.env.example` 复制。
+- 前端若无 `node_modules` 会先执行 `npm install`。
+
+**首次使用前仍需完成：** Python venv + `pip install`、Node `npm install`、MySQL、`.env` 配置（见上文各节）。
+
+
 ## 8. 功能与工具对应关系
 
 | 能力 | 主要依赖 |
