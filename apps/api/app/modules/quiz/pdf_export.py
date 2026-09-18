@@ -15,6 +15,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
+    HRFlowable,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -75,43 +76,38 @@ def build_quiz_pdf(
     show_seq: bool = False,
 ) -> bytes:
     """
-    A4 PDF：紧凑页边距 + 按题量自适应行高，减少页底大块留白。
-    序号与题干同一行；多栏纵向优先填充。
+    A4 PDF：标题区与题目区留白适中；题区按行数均分行高，尽量铺满页面减少页底空洞。
     """
     font = _register_font()
     cols = max(1, min(int(columns or 2), 4))
     n = len(items)
     buf = io.BytesIO()
 
-    # 缩小页边距，提高纸张利用率
-    margin_x = 8 * mm
-    margin_y = 8 * mm
+    margin_x = 9 * mm
+    margin_y = 9 * mm
     page_w, page_h = A4
     usable_w = page_w - 2 * margin_x
     usable_h = page_h - 2 * margin_y
 
-    # 页眉约占高度（标题+信息行）
-    header_h = 22 * mm
-    body_h = max(usable_h - header_h, 100 * mm)
+    # 标题区预留（标题+副标题+姓名栏+分隔线+与题干间距）
+    header_h = 32 * mm
+    body_h = max(usable_h - header_h, 80 * mm)
 
     rows_per_col = max(1, int(math.ceil(n / cols))) if n else 1
-    # 目标：把题目区尽量铺满可用高度（避免下部大片空白）
     target_row_h = body_h / rows_per_col
-    # 限制：太疏难看，太密挤在一起
-    min_row_h = 5.2 * mm
-    max_row_h = 11 * mm if cols >= 3 else 12 * mm
+    # 放宽上限，80题/4栏时行高足以铺满题区
+    min_row_h = 5.5 * mm
+    max_row_h = 15 * mm if cols >= 3 else 16 * mm
     row_h = max(min_row_h, min(max_row_h, target_row_h))
 
-    # 字号 / 行距随栏数与行高调整
     if cols >= 4:
         q_font = 10
     elif cols == 3:
         q_font = 11
     else:
         q_font = 12
-    # leading 约占行高的 55–65%，其余作上下内边距
-    q_lead = max(q_font + 1, min(int(row_h * 0.55), q_font + 6))
-    pad_v = max(0.5, (row_h - q_lead) / 2)
+    q_lead = max(q_font + 2, min(int(row_h * 0.5), q_font + 7))
+    pad_v = max(1.0, (row_h - q_lead) / 2)
 
     doc = SimpleDocTemplate(
         buf,
@@ -128,18 +124,21 @@ def build_quiz_pdf(
         "QuizTitle",
         parent=styles["Heading1"],
         fontName=font,
-        fontSize=13,
-        leading=16,
-        spaceAfter=1,
+        fontSize=14,
+        leading=18,
+        spaceAfter=2,
         spaceBefore=0,
+        alignment=1,
+        textColor=colors.Color(0.08, 0.08, 0.12),
     )
     meta_style = ParagraphStyle(
         "QuizMeta",
         parent=styles["Normal"],
         fontName=font,
-        fontSize=8,
-        leading=10,
-        textColor=colors.Color(0.3, 0.3, 0.3),
+        fontSize=9,
+        leading=12,
+        alignment=1,
+        textColor=colors.Color(0.35, 0.35, 0.4),
         spaceAfter=0,
     )
     q_style = ParagraphStyle(
@@ -155,8 +154,8 @@ def build_quiz_pdf(
         "QuizInfo",
         parent=styles["Normal"],
         fontName=font,
-        fontSize=9,
-        leading=11,
+        fontSize=10,
+        leading=13,
         spaceAfter=0,
     )
 
@@ -165,18 +164,29 @@ def build_quiz_pdf(
     story.append(Paragraph(_esc(title), title_style))
     story.append(
         Paragraph(
-            f"{_esc(skill_label)} · {mode} · 共 {n} 题",
+            f"{_esc(skill_label)}　·　{mode}　·　共 {n} 题",
             meta_style,
         )
     )
-    story.append(Spacer(1, 1.5 * mm))
+    story.append(Spacer(1, 3 * mm))
     story.append(
         Paragraph(
-            "姓名：__________　班级：__________　日期：__________　用时：__________",
+            "姓名：____________　　班级：____________　　日期：____________　　用时：____________",
             info_style,
         )
     )
     story.append(Spacer(1, 2.5 * mm))
+    story.append(
+        HRFlowable(
+            width="100%",
+            thickness=1.0,
+            color=colors.Color(0.25, 0.25, 0.3),
+            spaceBefore=0,
+            spaceAfter=0,
+        )
+    )
+    # 分隔线与第一题之间明确留白（解决「题目与标题太近」）
+    story.append(Spacer(1, 5 * mm))
 
     lines: list[str] = []
     for it in items:
@@ -191,23 +201,25 @@ def build_quiz_pdf(
         lines.append(line)
 
     col_w = usable_w / cols
-    gap = 2.5 * mm
+    gap = 3 * mm
+
+    table_style_common = [
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, -1), pad_v),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), pad_v),
+        ("LINEBELOW", (0, 0), (-1, -2), 0.3, colors.Color(0.88, 0.88, 0.9)),
+    ]
 
     if cols == 1:
         inner_data = [[Paragraph(line, q_style)] for line in lines]
-        table = Table(inner_data, colWidths=[usable_w], rowHeights=[row_h] * len(lines))
-        table.setStyle(
-            TableStyle(
-                [
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 2),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 2),
-                    ("TOPPADDING", (0, 0), (-1, -1), pad_v),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), pad_v),
-                    ("LINEBELOW", (0, 0), (-1, -2), 0.25, colors.Color(0.9, 0.9, 0.9)),
-                ]
-            )
+        table = Table(
+            inner_data,
+            colWidths=[usable_w],
+            rowHeights=[row_h] * len(lines) if lines else None,
         )
+        table.setStyle(TableStyle(table_style_common))
         story.append(table)
     else:
         buckets: list[list[str]] = [[] for _ in range(cols)]
@@ -219,21 +231,13 @@ def build_quiz_pdf(
             if not bucket:
                 col_tables.append(Spacer(1, 1))
                 continue
-            rh = [row_h] * len(bucket)
             inner_data = [[Paragraph(line, q_style)] for line in bucket]
-            inner = Table(inner_data, colWidths=[col_w - gap], rowHeights=rh)
-            inner.setStyle(
-                TableStyle(
-                    [
-                        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                        ("LEFTPADDING", (0, 0), (-1, -1), 2),
-                        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
-                        ("TOPPADDING", (0, 0), (-1, -1), pad_v),
-                        ("BOTTOMPADDING", (0, 0), (-1, -1), pad_v),
-                        ("LINEBELOW", (0, 0), (-1, -2), 0.25, colors.Color(0.9, 0.9, 0.9)),
-                    ]
-                )
+            inner = Table(
+                inner_data,
+                colWidths=[col_w - gap],
+                rowHeights=[row_h] * len(bucket),
             )
+            inner.setStyle(TableStyle(table_style_common))
             col_tables.append(inner)
 
         outer = Table([col_tables], colWidths=[col_w] * cols)
@@ -246,7 +250,7 @@ def build_quiz_pdf(
         ]
         for c in range(cols - 1):
             style_cmds.append(
-                ("LINEAFTER", (c, 0), (c, 0), 0.4, colors.Color(0.82, 0.82, 0.82))
+                ("LINEAFTER", (c, 0), (c, 0), 0.5, colors.Color(0.78, 0.78, 0.82))
             )
         outer.setStyle(TableStyle(style_cmds))
         story.append(outer)
