@@ -4,6 +4,7 @@ import {
   fetchQuizCatalog,
   generateQuiz,
   listQuizSets,
+  pdfUrl,
   printUrl,
   QuizSet,
   QuizSetListItem,
@@ -185,10 +186,16 @@ export default function QuizPage() {
               {showAnswers ? '隐藏答案' : '显示答案'}
             </button>
             <a className="btn-primary" href={printUrl(result.set_id, false)} target="_blank" rel="noreferrer">
-              打印练习卷 A4
+              打印练习卷
             </a>
             <a className="btn-primary outline" href={printUrl(result.set_id, true)} target="_blank" rel="noreferrer">
               打印答案卷
+            </a>
+            <a className="btn-primary" href={pdfUrl(result.set_id, false)} target="_blank" rel="noreferrer">
+              导出 PDF 练习卷
+            </a>
+            <a className="btn-primary outline" href={pdfUrl(result.set_id, true)} target="_blank" rel="noreferrer">
+              导出 PDF 答案卷
             </a>
           </div>
           <div className={`preview-grid cols-${result.columns}`}>
@@ -219,10 +226,13 @@ export default function QuizPage() {
                 </div>
                 <div className="hist-actions">
                   <a href={printUrl(h.set_id, false)} target="_blank" rel="noreferrer">
-                    练习卷
+                    打印
                   </a>
-                  <a href={printUrl(h.set_id, true)} target="_blank" rel="noreferrer">
-                    答案
+                  <a href={pdfUrl(h.set_id, false)} target="_blank" rel="noreferrer">
+                    PDF
+                  </a>
+                  <a href={pdfUrl(h.set_id, true)} target="_blank" rel="noreferrer">
+                    答案PDF
                   </a>
                 </div>
               </li>

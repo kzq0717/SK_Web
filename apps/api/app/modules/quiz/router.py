@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.modules.quiz import service
 from app.modules.quiz.catalog import get_catalog
+from app.modules.quiz.pdf_export import build_quiz_pdf, safe_filename
 from app.modules.quiz.schemas import (
     QuizGenerateRequest,
     QuizItemOut,
@@ -233,3 +236,38 @@ def print_sheet(
         with_answers=bool(answers),
     )
     return HTMLResponse(content=html)
+
+
+@router.get("/sets/{set_id}/pdf")
+def export_pdf(
+    set_id: str,
+    answers: int = 0,
+    db: Session = Depends(get_db),
+):
+    """
+    导出 A4 PDF。
+    answers=0 练习卷；answers=1 答案卷。
+    """
+    qset = service.get_set(db, set_id)
+    if not qset:
+        raise HTTPException(status_code=404, detail="练习不存在")
+    items = service.list_items(db, set_id)
+    try:
+        pdf_bytes = build_quiz_pdf(
+            title=qset.title,
+            skill_label=qset.skill_label,
+            items=items,
+            columns=qset.columns or 2,
+            with_answers=bool(answers),
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"PDF 生成失败: {e}") from e
+
+    filename = safe_filename(qset.title, bool(answers))
+    # RFC 5987 for Chinese filenames
+    disposition = f"attachment; filename=\"quiz.pdf\"; filename*=UTF-8''{quote(filename)}"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": disposition},
+    )

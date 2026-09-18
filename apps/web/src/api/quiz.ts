@@ -79,3 +79,7 @@ export async function getQuizSet(setId: string): Promise<QuizSet> {
 export function printUrl(setId: string, withAnswers = false): string {
   return `/api/quiz/sets/${setId}/print?answers=${withAnswers ? 1 : 0}`
 }
+
+export function pdfUrl(setId: string, withAnswers = false): string {
+  return `/api/quiz/sets/${setId}/pdf?answers=${withAnswers ? 1 : 0}`
+}
