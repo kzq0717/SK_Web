@@ -13,6 +13,10 @@ import {
   QuizSetListItem,
   StrokeData,
   SystemFont,
+  TextbookData,
+  AIQueryResult,
+  fetchTextbookVocab,
+  queryAIWords,
 } from '../api/quiz'
 import './QuizPage.css'
 
@@ -35,6 +39,18 @@ export default function QuizPage() {
   const [sortByStrokes, setSortByStrokes] = useState(false)
   const [gridColor, setGridColor] = useState<'red' | 'green' | 'black' | 'blue'>('red')
   const [fontColor, setFontColor] = useState('#18181a')
+  const [fontSizeScale, setFontSizeScale] = useState(0.82)
+  const [publisher, setPublisher] = useState('pep')
+  const [semester, setSemester] = useState('term2')
+  const [textbookData, setTextbookData] = useState<TextbookData | null>(null)
+  const [toastMsg, setToastMsg] = useState('')
+  const [aiQuery, setAiQuery] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiResult, setAiResult] = useState<AIQueryResult | null>(null)
+  const [aiModalOpen, setAiModalOpen] = useState(false)
+  const [customApiKey, setCustomApiKey] = useState(() => localStorage.getItem('sk_llm_api_key') || '')
+  const [customBaseUrl, setCustomBaseUrl] = useState(() => localStorage.getItem('sk_llm_base_url') || '')
+  const [customModel, setCustomModel] = useState(() => localStorage.getItem('sk_llm_model') || '')
   const [copyReps, setCopyReps] = useState(5)
   const [ignorePunctuation, setIgnorePunctuation] = useState(true)
   const [strokeMap, setStrokeMap] = useState<Record<string, StrokeData | null>>({})
@@ -305,6 +321,140 @@ export default function QuizPage() {
     }
   }, [result])
 
+  const showToast = (msg: string) => {
+    setToastMsg(msg)
+    setTimeout(() => setToastMsg(''), 3500)
+  }
+
+  useEffect(() => {
+    fetchTextbookVocab(publisher, grade, semester)
+      .then((data) => {
+        setTextbookData(data)
+      })
+      .catch(() => {})
+  }, [publisher, grade, semester])
+
+  const loadTextbookChars = (type: 'recognize' | 'write' | 'unit' | 'poem', val?: any) => {
+    if (!textbookData) return
+    let content = ''
+    let label = ''
+    if (type === 'recognize') {
+      content = textbookData.recognize_text
+      label = `已载入【${textbookData.title}】必识字（识字表 共 ${textbookData.total_recognize} 字）`
+    } else if (type === 'write') {
+      content = textbookData.write_text
+      label = `已载入【${textbookData.title}】必写字（写字表 共 ${textbookData.total_write} 字）`
+    } else if (type === 'unit' && val) {
+      content = val.chars || ''
+      label = `已载入【${val.name}】（共 ${content.length} 字）`
+    } else if (type === 'poem' && val) {
+      content = val.content || ''
+      setPoemTitle(val.title || '')
+      setPoemAuthor(val.author || '')
+      label = `已载入课本古诗《${val.title}》`
+    }
+    if (content) {
+      setZitieContent(content)
+      showToast(label)
+    }
+  }
+
+  const handleGradeChange = (newGrade: string) => {
+    setGrade(newGrade)
+    if (isZitie) {
+      fetchTextbookVocab(publisher, newGrade, semester)
+        .then((data) => {
+          setTextbookData(data)
+          if (data.recognize_text) {
+            setZitieContent(data.recognize_text)
+            showToast(`已自动切换并载入【${data.title}】必识字`)
+          }
+        })
+        .catch(() => {})
+    }
+  }
+
+  const handleSemesterChange = (newSemester: string) => {
+    setSemester(newSemester)
+    if (isZitie) {
+      fetchTextbookVocab(publisher, grade, newSemester)
+        .then((data) => {
+          setTextbookData(data)
+          if (data.recognize_text) {
+            setZitieContent(data.recognize_text)
+            showToast(`已自动切换并载入【${data.title}】必识字`)
+          }
+        })
+        .catch(() => {})
+    }
+  }
+
+  const handlePublisherChange = (newPublisher: string) => {
+    setPublisher(newPublisher)
+    if (isZitie) {
+      fetchTextbookVocab(newPublisher, grade, semester)
+        .then((data) => {
+          setTextbookData(data)
+          if (data.recognize_text) {
+            setZitieContent(data.recognize_text)
+            showToast(`已切换至【${data.publisher_name}】教材词源`)
+          }
+        })
+        .catch(() => {})
+    }
+  }
+
+  const handleAISearch = async (queryText?: string) => {
+    const q = (queryText !== undefined ? queryText : aiQuery).trim()
+    if (!q) return
+    setAiLoading(true)
+    setError('')
+    try {
+      const res = await queryAIWords({
+        query: q,
+        grade,
+        publisher,
+        semester,
+        api_key: customApiKey || undefined,
+        base_url: customBaseUrl || undefined,
+        model: customModel || undefined,
+      })
+      setAiResult(res)
+      if (res.recommended_grid && ['tian', 'mi', 'pinyin', 'fang'].includes(res.recommended_grid)) {
+        setGridType(res.recommended_grid)
+      }
+      if (res.recommended_style && ['trace', 'copy', 'stroke'].includes(res.recommended_style)) {
+        setZitieStyle(res.recommended_style as any)
+      }
+    } catch (err: any) {
+      setError(err?.message || 'AI 智能生成失败')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  const applyAIWords = (mode: 'replace' | 'append') => {
+    if (!aiResult) return
+    if (mode === 'replace') {
+      setZitieContent(aiResult.content)
+      showToast('已替换填入 AI 生成字词')
+    } else {
+      setZitieContent((prev) => (prev ? `${prev} ${aiResult.content}` : aiResult.content))
+      showToast('已追加 AI 生成字词')
+    }
+  }
+
+  const saveAIConfig = (key: string, url: string, mdl: string) => {
+    setCustomApiKey(key)
+    setCustomBaseUrl(url)
+    setCustomModel(mdl)
+    localStorage.setItem('sk_llm_api_key', key)
+    localStorage.setItem('sk_llm_base_url', url)
+    localStorage.setItem('sk_llm_model', mdl)
+    setAiModalOpen(false)
+    showToast('大模型配置已保存至本地')
+  }
+
   const onGenerate = async () => {
     setLoading(true)
     setError('')
@@ -325,6 +475,9 @@ export default function QuizPage() {
             sort_by_strokes: sortByStrokes,
             color: gridColor,
             font_color: fontColor,
+            font_size_scale: fontSizeScale,
+            publisher,
+            semester,
             copy_reps: copyReps,
             ignore_punctuation: ignorePunctuation,
             poem_title: poemTitle || undefined,
@@ -402,7 +555,7 @@ export default function QuizPage() {
                 key={g.code}
                 type="button"
                 className={`chip ${grade === g.code ? 'active' : ''}`}
-                onClick={() => setGrade(g.code)}
+                onClick={() => (isZitie ? handleGradeChange(g.code) : setGrade(g.code))}
               >
                 {g.label}
               </button>
@@ -461,6 +614,196 @@ export default function QuizPage() {
               </div>
             </div>
 
+            {/* 教材版本与学期必识字词源 */}
+            <div className="field-row textbook-row">
+              <div className="textbook-controls">
+                <div className="tb-group">
+                  <label>教材版本</label>
+                  <div className="chip-group sm">
+                    {[
+                      { code: 'pep', label: '人教版/部编' },
+                      { code: 'bnu', label: '北师大版' },
+                      { code: 'sujiao', label: '苏教版' },
+                      { code: 'jiajiao', label: '冀教版' },
+                    ].map((p) => (
+                      <button
+                        key={p.code}
+                        type="button"
+                        className={`chip ${publisher === p.code ? 'active' : ''}`}
+                        onClick={() => handlePublisherChange(p.code)}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="tb-group">
+                  <label>学期</label>
+                  <div className="chip-group sm">
+                    {[
+                      { code: 't1', label: '上学期' },
+                      { code: 't2', label: '下学期' },
+                    ].map((t) => (
+                      <button
+                        key={t.code}
+                        type="button"
+                        className={`chip ${semester === t.code ? 'active' : ''}`}
+                        onClick={() => handleSemesterChange(t.code)}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {textbookData && (
+                <div className="textbook-quick-actions">
+                  <span className="tb-title">📚 {textbookData.title}：</span>
+                  <button
+                    type="button"
+                    className="tb-btn primary"
+                    onClick={() => loadTextbookChars('recognize')}
+                    title="将本学期识字表全部汉字载入字帖"
+                  >
+                    📖 载入必识字 ({textbookData.total_recognize}字)
+                  </button>
+                  <button
+                    type="button"
+                    className="tb-btn"
+                    onClick={() => loadTextbookChars('write')}
+                    title="将本学期写字表全部汉字载入字帖"
+                  >
+                    ✏️ 载入必写字 ({textbookData.total_write}字)
+                  </button>
+
+                  {textbookData.units && textbookData.units.length > 0 && (
+                    <select
+                      className="tb-unit-select"
+                      onChange={(e) => {
+                        const u = textbookData.units.find((x) => x.name === e.target.value)
+                        if (u) loadTextbookChars('unit', u)
+                      }}
+                      defaultValue=""
+                    >
+                      <option value="" disabled>按单元精选生字...</option>
+                      {textbookData.units.map((u) => (
+                        <option key={u.name} value={u.name}>
+                          {u.name} ({u.chars.length}字)
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {textbookData.poems && textbookData.poems.length > 0 && (
+                    <select
+                      className="tb-unit-select"
+                      onChange={(e) => {
+                        const p = textbookData.poems.find((x) => x.title === e.target.value)
+                        if (p) loadTextbookChars('poem', p)
+                      }}
+                      defaultValue=""
+                    >
+                      <option value="" disabled>课本古诗词...</option>
+                      {textbookData.poems.map((p) => (
+                        <option key={p.title} value={p.title}>
+                          《{p.title}》 {p.author}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* AI 智能搜词与生成栏 */}
+            <div className="field-row ai-query-row">
+              <div className="ai-input-wrap">
+                <span className="ai-icon">✨</span>
+                <input
+                  type="text"
+                  className="ai-input"
+                  placeholder="AI 智能搜词（例：二年级描写春天的四字词语 / 带有木字旁的生字 / 李白思乡诗句）"
+                  value={aiQuery}
+                  onChange={(e) => setAiQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      handleAISearch()
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="ai-query-btn"
+                  onClick={() => handleAISearch()}
+                  disabled={aiLoading || !aiQuery.trim()}
+                >
+                  {aiLoading ? '生成中…' : 'AI 智能生成'}
+                </button>
+                <button
+                  type="button"
+                  className="ai-config-btn"
+                  onClick={() => setAiModalOpen(true)}
+                  title="配置大模型 API Key / Base URL / 模型"
+                >
+                  ⚙️
+                </button>
+              </div>
+
+              <div className="ai-chips">
+                <span className="ai-chip-label">快捷搜索：</span>
+                {[
+                  '描写春天的四字成语',
+                  '二年级重点生字词',
+                  '三点水旁的必识生字',
+                  '五言绝句古诗',
+                  '励志成语八个',
+                ].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="ai-chip"
+                    onClick={() => {
+                      setAiQuery(s)
+                      handleAISearch(s)
+                    }}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+
+              {aiResult && (
+                <div className="ai-result-card">
+                  <div className="ai-result-header">
+                    <span className="ai-badge">AI 推荐词库 · {aiResult.source === 'llm' ? '大模型实时生成' : '智能词库匹配'}</span>
+                    <div className="ai-apply-btns">
+                      <button
+                        type="button"
+                        className="btn-sm primary"
+                        onClick={() => applyAIWords('replace')}
+                      >
+                        一键替换填入
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-sm"
+                        onClick={() => applyAIWords('append')}
+                      >
+                        追加到末尾
+                      </button>
+                    </div>
+                  </div>
+                  <div className="ai-result-content">{aiResult.content}</div>
+                  {aiResult.explanation && (
+                    <div className="ai-result-hint">💡 {aiResult.explanation}</div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="field-row">
               <label>练习文字</label>
               <textarea
@@ -512,6 +855,32 @@ export default function QuizPage() {
                     style={{ width: '28px', height: '28px', padding: 0, border: 'none', cursor: 'pointer', borderRadius: '4px' }}
                     title="自定义字体颜色"
                   />
+                </div>
+              </div>
+              <div>
+                <label>字号大小 (限田字格内)</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={0.95}
+                    step={0.05}
+                    value={fontSizeScale}
+                    onChange={(e) => setFontSizeScale(Number(e.target.value))}
+                    style={{ width: '90px' }}
+                    title="调整字号大小，上限95%严格限定不超出田字格外框"
+                  />
+                  <select
+                    value={fontSizeScale}
+                    onChange={(e) => setFontSizeScale(Number(e.target.value))}
+                    style={{ minWidth: '70px' }}
+                  >
+                    <option value={0.65}>较小 (65%)</option>
+                    <option value={0.75}>标准 (75%)</option>
+                    <option value={0.85}>适中 (85%)</option>
+                    <option value={0.9}>饱满 (90%)</option>
+                    <option value={0.95}>最大 (95%)</option>
+                  </select>
                 </div>
               </div>
               <div>
@@ -722,31 +1091,31 @@ export default function QuizPage() {
               type="button"
               onClick={() => {
                 setPreviewMode('html')
-                setPreviewSrc(printUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig)))
+                setPreviewSrc(printUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig), fontSizeScale))
               }}
             >
               打印预览
             </button>
             {result.skill_code !== 'zitie' && (
               <>
-                <a className="btn-primary outline" href={printUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig))} target="_blank" rel="noreferrer">
+                <a className="btn-primary outline" href={printUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig), fontSizeScale)} target="_blank" rel="noreferrer">
                   打印练习卷
                 </a>
-                <a className="btn-primary outline" href={printUrl(result.set_id, true, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig))} target="_blank" rel="noreferrer">
+                <a className="btn-primary outline" href={printUrl(result.set_id, true, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig), fontSizeScale)} target="_blank" rel="noreferrer">
                   打印答案卷
                 </a>
               </>
             )}
             <a
               className="btn-primary"
-              href={pdfUrl(result.set_id, false, !noSeq, false, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig))}
+              href={pdfUrl(result.set_id, false, !noSeq, false, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig), fontSizeScale)}
               target="_blank"
               rel="noreferrer"
             >
               {result.skill_code === 'zitie' ? '导出字帖 PDF' : '导出 PDF 练习卷'}
             </a>
             {result.skill_code !== 'zitie' && (
-              <a className="btn-primary outline" href={pdfUrl(result.set_id, true, !noSeq, false, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig))} target="_blank" rel="noreferrer">
+              <a className="btn-primary outline" href={pdfUrl(result.set_id, true, !noSeq, false, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig), fontSizeScale)} target="_blank" rel="noreferrer">
                 导出 PDF 答案卷
               </a>
             )}
@@ -932,7 +1301,7 @@ export default function QuizPage() {
                   {posToolbar}
                   <div
                     className={`zitie-preview color-${currentGridColor} ${previewBg !== 'none' ? `has-bg bg-${previewBg}` : ''}`}
-                    style={{ '--font-color': fontColor } as any}
+                    style={{ '--font-color': fontColor, '--font-size-scale': fontSizeScale } as any}
                     onMouseMove={handleMouseMove}
                     onMouseUp={handleMouseUp}
                     onMouseLeave={handleMouseUp}
@@ -999,7 +1368,7 @@ export default function QuizPage() {
                   {posToolbar}
                   <div
                     className={`zitie-preview color-${currentGridColor} ${previewBg !== 'none' ? `has-bg bg-${previewBg}` : ''}`}
-                    style={{ '--font-color': fontColor } as any}
+                    style={{ '--font-color': fontColor, '--font-size-scale': fontSizeScale } as any}
                     onMouseMove={handleMouseMove}
                     onMouseUp={handleMouseUp}
                     onMouseLeave={handleMouseUp}
@@ -1048,7 +1417,7 @@ export default function QuizPage() {
             return (
               <div
                 className={`zitie-preview color-${currentGridColor} ${previewBg !== 'none' ? `has-bg bg-${previewBg}` : ''}`}
-                style={{ gridTemplateColumns: `repeat(${result.columns || 10}, 1fr)` }}
+                style={{ gridTemplateColumns: `repeat(${result.columns || 10}, 1fr)`, '--font-color': fontColor, '--font-size-scale': fontSizeScale } as any}
               >
                 {result.items.map(renderCell)}
               </div>
@@ -1118,7 +1487,7 @@ export default function QuizPage() {
                   className={previewMode === 'html' ? 'active' : ''}
                   onClick={() => {
                     setPreviewMode('html')
-                    if (result) setPreviewSrc(printUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig)))
+                    if (result) setPreviewSrc(printUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig), fontSizeScale))
                   }}
                 >
                   网页打印预览
@@ -1130,7 +1499,7 @@ export default function QuizPage() {
                     setPreviewMode('pdf')
                     if (result) {
                       try {
-                        const blobUrl = await fetchPdfBlobUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig))
+                        const blobUrl = await fetchPdfBlobUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig), fontSizeScale)
                         setPreviewSrc(blobUrl)
                       } catch (e: any) {
                         setError(e?.message || 'PDF 加载失败')
@@ -1187,6 +1556,78 @@ export default function QuizPage() {
               className="preview-frame"
             />
           </div>
+        </div>
+      )}
+
+      {aiModalOpen && (
+        <div className="preview-modal" onClick={() => setAiModalOpen(false)}>
+          <div className="preview-dialog ai-config-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="card-header">
+              <h2>⚙️ 大模型配置 (OpenAI 协议兼容)</h2>
+              <button type="button" className="btn-ghost" onClick={() => setAiModalOpen(false)}>✕</button>
+            </div>
+            <div className="ai-modal-body">
+              <p className="hint">
+                可接入 DeepSeek、通义千问、OpenAI 或本地 Ollama 等兼容 OpenAI 格式的接口。未配置时将使用系统默认配置或本地智能词库。
+              </p>
+              <div className="field-row">
+                <label>API Key (密钥)</label>
+                <input
+                  type="password"
+                  placeholder="sk-..."
+                  defaultValue={customApiKey}
+                  id="sk-cfg-apikey"
+                />
+              </div>
+              <div className="field-row">
+                <label>Base URL (接口地址)</label>
+                <input
+                  type="text"
+                  placeholder="https://api.deepseek.com/v1"
+                  defaultValue={customBaseUrl}
+                  id="sk-cfg-baseurl"
+                />
+              </div>
+              <div className="field-row">
+                <label>Model (模型名称)</label>
+                <input
+                  type="text"
+                  placeholder="deepseek-chat"
+                  defaultValue={customModel}
+                  id="sk-cfg-model"
+                />
+              </div>
+            </div>
+            <div className="ai-modal-actions">
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => {
+                  saveAIConfig('', '', '')
+                }}
+              >
+                清除/恢复默认
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  const k = (document.getElementById('sk-cfg-apikey') as HTMLInputElement)?.value || ''
+                  const u = (document.getElementById('sk-cfg-baseurl') as HTMLInputElement)?.value || ''
+                  const m = (document.getElementById('sk-cfg-model') as HTMLInputElement)?.value || ''
+                  saveAIConfig(k, u, m)
+                }}
+              >
+                保存配置
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toastMsg && (
+        <div className="zitie-toast">
+          <span>{toastMsg}</span>
         </div>
       )}
     </div>

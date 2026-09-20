@@ -19,6 +19,8 @@ from app.modules.quiz.schemas import (
     QuizSetListItem,
     QuizSetOut,
 )
+from app.modules.quiz.textbooks import get_textbook_vocab, PUBLISHERS_LIST, SEMESTERS_LIST
+from app.modules.quiz.llm_service import query_llm_for_quiz, AIQueryRequest, AIQueryResponse
 
 router = APIRouter(prefix="/quiz", tags=["quiz"])
 
@@ -33,6 +35,27 @@ def catalog():
 def fonts():
     """本机已安装字体列表（字帖可选）。"""
     return {"fonts": list_system_fonts()}
+
+
+@router.get("/textbook-vocab")
+def textbook_vocab(
+    publisher: str = "pep",
+    grade: str = "g2",
+    semester: str = "term2",
+):
+    """获取指定教材版本、年级、学期的权威词库"""
+    data = get_textbook_vocab(publisher, grade, semester)
+    return {
+        **data,
+        "publishers": PUBLISHERS_LIST,
+        "semesters": SEMESTERS_LIST,
+    }
+
+
+@router.post("/ai-query", response_model=AIQueryResponse)
+def ai_query(req: AIQueryRequest):
+    """大模型 AI 智能查询与生词生成（支持离线智能兜底）"""
+    return query_llm_for_quiz(req)
 
 
 @router.get("/stroke-data")
@@ -256,6 +279,7 @@ def _render_zitie_print_html(
     offset_x: float = 0.0,
     offset_y: float = 0.0,
     font_color: str = "#18181a",
+    font_size_scale: float = 0.85,
     layout_config: str | None = None,
 ) -> str:
     from app.modules.quiz.stroke_data import get_stroke_data
@@ -272,6 +296,7 @@ def _render_zitie_print_html(
     meta_offset_x = 0.0
     meta_offset_y = 0.0
     meta_font_color = None
+    meta_font_size_scale = None
 
     for it in items:
         ch = (it.prompt or "")[:1]
@@ -289,6 +314,11 @@ def _render_zitie_print_html(
             bg_style = meta["bg_style"]
         if not meta_font_color and meta.get("font_color"):
             meta_font_color = meta["font_color"]
+        if meta_font_size_scale is None and meta.get("font_size_scale"):
+            try:
+                meta_font_size_scale = float(meta["font_size_scale"])
+            except ValueError:
+                pass
         if meta.get("offset_x") and meta_offset_x == 0.0:
             try:
                 meta_offset_x = float(meta["offset_x"])
@@ -349,6 +379,8 @@ def _render_zitie_print_html(
     footer_scale = float(footer_cfg.get("scale", 1.0))
 
     effective_font_color = font_color or meta_font_color or "#18181a"
+    effective_font_size_scale = font_size_scale if font_size_scale is not None else (meta_font_size_scale or 0.85)
+    effective_font_size_scale = max(0.5, min(0.95, float(effective_font_size_scale)))
 
     def get_trace_hex(hex_str: str) -> str:
         clean = (hex_str or "#18181a").strip().lstrip("#")
@@ -564,6 +596,7 @@ def _render_zitie_print_html(
     --grid-light: #f0a8a8;
     --font-color: {effective_font_color};
     --font-trace-color: {trace_font_color};
+    --font-size-scale: {effective_font_size_scale};
   }}
   html[data-color="green"] {{
     --grid-ink: #2e7d32;
@@ -698,15 +731,30 @@ def _render_zitie_print_html(
     /* pure box without inner lines */
   }}
   .cell.grid-pinyin {{
-    align-items: flex-end;
+    position: relative;
+    align-items: unset;
   }}
   .cell.grid-pinyin .char {{
-    font-size: 1.6rem;
-    margin-bottom: 5%;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 72%;
+    font-size: calc(2.4rem * 0.72 * var(--font-size-scale, 0.85));
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }}
   .cell.grid-pinyin .stroke-svg {{
+    position: absolute;
+    left: 0;
+    right: 0;
     top: 28%;
-    height: 68%;
+    height: 72%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }}
 
   .grid-bg {{
@@ -718,11 +766,14 @@ def _render_zitie_print_html(
   }}
 
   .char {{
-    font-size: 2.2rem;
+    font-size: calc(2.4rem * var(--font-size-scale, 0.85));
     line-height: 1;
     user-select: none;
     z-index: 1;
     font-family: "KaiTi", "STKaiti", "SimSun", serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }}
   .char.ref {{
     color: var(--font-color);
@@ -1024,6 +1075,14 @@ def _render_zitie_print_html(
       </select>
       <input type="color" id="font-color-picker" value="{effective_font_color}" onchange="updateFontColor(this.value)" style="width:20px;height:20px;padding:0;border:0;vertical-align:middle;cursor:pointer;" />
     </label>
+    <label>字号大小：
+      <select id="font-size-select" onchange="updateFontSize(this.value)">
+        <option value="0.72" {'selected' if abs(effective_font_size_scale - 0.72) < 0.04 else ''}>小号 (72%)</option>
+        <option value="0.82" {'selected' if abs(effective_font_size_scale - 0.82) < 0.04 else ''}>标准 (82%)</option>
+        <option value="0.88" {'selected' if abs(effective_font_size_scale - 0.88) < 0.04 else ''}>大号 (88%)</option>
+        <option value="0.94" {'selected' if abs(effective_font_size_scale - 0.94) < 0.04 else ''}>特大 (94%)</option>
+      </select>
+    </label>
     <label>选中模块：
       <select id="active-block-select" onchange="setActiveBlock(this.value)">
         <option value="all">整体/全部</option>
@@ -1180,6 +1239,10 @@ def _render_zitie_print_html(
     }}
   }}
 
+  function updateFontSize(val) {{
+    document.documentElement.style.setProperty('--font-size-scale', val);
+  }}
+
   document.querySelectorAll('.draggable-block').forEach(el => {{
     el.addEventListener('mousedown', (e) => {{
       const blockType = el.getAttribute('data-block') || 'grid';
@@ -1237,6 +1300,7 @@ def print_sheet(
     offset_x: float = 0.0,
     offset_y: float = 0.0,
     font_color: str = "#18181a",
+    font_size_scale: float = 0.85,
     layout_config: str | None = None,
     db: Session = Depends(get_db),
 ):
@@ -1259,6 +1323,7 @@ def print_sheet(
             offset_x=offset_x,
             offset_y=offset_y,
             font_color=font_color,
+            font_size_scale=font_size_scale,
             layout_config=layout_config,
         )
     else:
@@ -1283,6 +1348,7 @@ def export_pdf(
     offset_x: float = 0.0,
     offset_y: float = 0.0,
     font_color: str = "#18181a",
+    font_size_scale: float = 0.85,
     layout_config: str | None = None,
     db: Session = Depends(get_db),
 ):
@@ -1307,6 +1373,7 @@ def export_pdf(
                 offset_x=offset_x,
                 offset_y=offset_y,
                 font_color=font_color,
+                font_size_scale=font_size_scale,
                 layout_config=layout_config,
             )
         else:

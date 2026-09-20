@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     # Optional self-hosted LibreTranslate, e.g. http://127.0.0.1:5000
     LIBRETRANSLATE_URL: str = ""
 
+    # Large Language Model (OpenAI compatible, e.g. DeepSeek / Qwen / OpenAI / Ollama)
+    LLM_API_KEY: str = ""
+    LLM_BASE_URL: str = "https://api.deepseek.com/v1"
+    LLM_MODEL: str = "deepseek-chat"
+
     # CORS
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 

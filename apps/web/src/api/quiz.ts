@@ -90,6 +90,9 @@ export async function generateQuiz(body: {
   layout_mode?: string
   bg_style?: string
   font_color?: string
+  font_size_scale?: number
+  publisher?: string
+  semester?: string
 }): Promise<QuizSet> {
   const { data } = await client.post<QuizSet>('/quiz/generate', body)
   return data
@@ -113,12 +116,14 @@ export function printUrl(
   offsetY = 0,
   fontColor?: string,
   layoutConfig?: string,
+  fontSizeScale?: number,
 ): string {
   let url = `/api/quiz/sets/${setId}/print?answers=${withAnswers ? 1 : 0}&show_seq=${showSeq ? 1 : 0}`
   if (offsetX) url += `&offset_x=${offsetX.toFixed(1)}`
   if (offsetY) url += `&offset_y=${offsetY.toFixed(1)}`
   if (fontColor) url += `&font_color=${encodeURIComponent(fontColor)}`
   if (layoutConfig) url += `&layout_config=${encodeURIComponent(layoutConfig)}`
+  if (fontSizeScale) url += `&font_size_scale=${fontSizeScale.toFixed(2)}`
   return url
 }
 
@@ -131,12 +136,14 @@ export function pdfUrl(
   offsetY = 0,
   fontColor?: string,
   layoutConfig?: string,
+  fontSizeScale?: number,
 ): string {
   let url = `/api/quiz/sets/${setId}/pdf?answers=${withAnswers ? 1 : 0}&show_seq=${showSeq ? 1 : 0}&preview=${preview ? 1 : 0}`
   if (offsetX) url += `&offset_x=${offsetX.toFixed(1)}`
   if (offsetY) url += `&offset_y=${offsetY.toFixed(1)}`
   if (fontColor) url += `&font_color=${encodeURIComponent(fontColor)}`
   if (layoutConfig) url += `&layout_config=${encodeURIComponent(layoutConfig)}`
+  if (fontSizeScale) url += `&font_size_scale=${fontSizeScale.toFixed(2)}`
   return url
 }
 
@@ -149,8 +156,9 @@ export async function fetchPdfBlobUrl(
   offsetY = 0,
   fontColor?: string,
   layoutConfig?: string,
+  fontSizeScale?: number,
 ): Promise<string> {
-  const url = pdfUrl(setId, withAnswers, showSeq, true, offsetX, offsetY, fontColor, layoutConfig)
+  const url = pdfUrl(setId, withAnswers, showSeq, true, offsetX, offsetY, fontColor, layoutConfig, fontSizeScale)
   const res = await fetch(url, { method: 'GET', credentials: 'same-origin' })
   if (!res.ok) {
     const text = await res.text().catch(() => '')
@@ -171,4 +179,57 @@ export interface SystemFont {
 export async function fetchQuizFonts(): Promise<SystemFont[]> {
   const { data } = await client.get<{ fonts: SystemFont[] }>('/quiz/fonts')
   return data.fonts || []
+}
+
+export interface TextbookData {
+  publisher: string
+  publisher_name: string
+  grade: string
+  semester: string
+  title: string
+  recognize_chars: string[]
+  recognize_text: string
+  write_chars: string[]
+  write_text: string
+  units: Array<{ name: string; chars: string }>
+  poems: Array<{ title: string; author: string; content: string }>
+  total_recognize: number
+  total_write: number
+  publishers: Array<{ code: string; name: string; badge: string }>
+  semesters: Array<{ code: string; name: string; season: string }>
+}
+
+export async function fetchTextbookVocab(
+  publisher = 'pep',
+  grade = 'g2',
+  semester = 'term2',
+): Promise<TextbookData> {
+  const { data } = await client.get<TextbookData>('/quiz/textbook-vocab', {
+    params: { publisher, grade, semester },
+  })
+  return data
+}
+
+export interface AIQueryResult {
+  title: string
+  content: string
+  words: string[]
+  explanation: string
+  recommended_grid: string
+  recommended_style: string
+  is_fallback: boolean
+  source?: string
+}
+
+export async function queryAIWords(params: {
+  query: string
+  grade?: string
+  publisher?: string
+  semester?: string
+  api_key?: string
+  base_url?: string
+  model?: string
+}): Promise<AIQueryResult> {
+  const { data } = await client.post<AIQueryResult>('/quiz/ai-query', params)
+  return data
 }

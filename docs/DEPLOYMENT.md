@@ -103,6 +103,7 @@ nano .env
 主要修改项：
 - `MYSQL_HOST`、`MYSQL_USER`、`MYSQL_PASSWORD`、`MYSQL_DB`：生产数据库连接信息。
 - `STORAGE_ROOT`：指定上传与生成文件的绝对路径（如 `/var/www/sk-platform/release/api/storage`）。
+- `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL`：大模型接口配置（支持 DeepSeek、OpenAI、阿里通义千问、本地 Ollama 等），用于字帖智能搜词与生成。若不填则自动使用内置离线高质量分级词库。
 
 ### 3.4 配置 Systemd 守护进程 (后端自启)
 创建服务文件 `/etc/systemd/system/sk-api.service`：

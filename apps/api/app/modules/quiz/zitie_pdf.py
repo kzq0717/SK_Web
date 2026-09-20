@@ -70,6 +70,8 @@ def _parse_meta(analysis: str | None) -> dict[str, str]:
         "section": "",
         "offset_x": "",
         "offset_y": "",
+        "font_color": "",
+        "font_size_scale": "",
     }
     if not analysis:
         return meta
@@ -269,6 +271,7 @@ def _draw_strokes(
     size: float,
     char: str,
     step: int | None,
+    scale: float = 0.85,
 ) -> bool:
     """Draw progressive strokes with filled vector paths. Returns True if data drawn."""
     data = get_stroke_data(char)
@@ -279,8 +282,9 @@ def _draw_strokes(
     n = len(raw_strokes)
     upto = n if (step is None or step <= 0) else max(1, min(int(step), n))
 
-    pad = size * 0.1
-    box = size - 2 * pad
+    scale = max(0.5, min(0.95, scale))
+    pad = size * (1.0 - scale) / 2.0
+    box = size * scale
 
     # HanziWriter: (0,0) is origin on baseline, Y goes UP (top ~900, bottom ~-124).
     # In ReportLab, Y also goes UP.
@@ -330,6 +334,7 @@ def build_zitie_pdf(
     offset_x: float = 0.0,
     offset_y: float = 0.0,
     font_color: str = "#18181a",
+    font_size_scale: float = 0.85,
     layout_config: str | dict[str, Any] | None = None,
 ) -> bytes:
     cells: list[dict[str, Any]] = []
@@ -344,6 +349,7 @@ def build_zitie_pdf(
     meta_offset_x = 0.0
     meta_offset_y = 0.0
     meta_font_color = None
+    meta_font_size_scale = None
 
     for it in items:
         if isinstance(it, dict):
@@ -368,6 +374,11 @@ def build_zitie_pdf(
             meta_font = meta["font"]
         if not meta_font_color and meta.get("font_color"):
             meta_font_color = meta["font_color"]
+        if meta_font_size_scale is None and meta.get("font_size_scale"):
+            try:
+                meta_font_size_scale = float(meta["font_size_scale"])
+            except ValueError:
+                pass
         if meta.get("offset_x") and meta_offset_x == 0.0:
             try:
                 meta_offset_x = float(meta["offset_x"])
@@ -720,40 +731,54 @@ def build_zitie_pdf(
                 st_mode = cell_info["style"]
                 step_raw = cell_info.get("step_raw", "")
 
+                # 字号比例限制：不超过 0.95，防止溢出田字格
+                clamped_font_scale = max(0.5, min(0.95, float(font_size_scale if font_size_scale is not None else (meta_font_size_scale or 0.85))))
+
                 if grid_type == "pinyin":
-                    char_size = cur_cell * 0.72
+                    # 拼音四线三格占上部 28%，下部 72% 为田字格汉字区
+                    tian_h = cur_cell * 0.72
+                    char_size = tian_h
                     char_x = x + (cur_cell - char_size) / 2
                     char_y = y
+                    # 汉字垂直居中中心为下部田字格中线
+                    cy = y + tian_h / 2.0
+                    cx = x + cur_cell / 2.0
+                    effective_font_size = tian_h * clamped_font_scale
+                    baseline_y = cy - (effective_font_size * 0.35)
                 else:
                     char_size = cur_cell
                     char_x = x
                     char_y = y
+                    cy = y + cur_cell / 2.0
+                    cx = x + cur_cell / 2.0
+                    effective_font_size = cur_cell * clamped_font_scale
+                    baseline_y = cy - (effective_font_size * 0.35)
 
                 if st_mode == "stroke" and ch:
-                    ok = _draw_strokes(c, char_x, char_y, char_size, ch, cell_info.get("step"))
+                    ok = _draw_strokes(c, char_x, char_y, char_size, ch, cell_info.get("step"), scale=clamped_font_scale)
                     if not ok:
                         c.setFillColor(trace_font_color)
-                        c.setFont(font, char_size * 0.5)
-                        c.drawCentredString(char_x + char_size / 2, char_y + char_size * 0.28, ch)
+                        c.setFont(font, effective_font_size)
+                        c.drawCentredString(cx, baseline_y, ch)
                         c.setFillColor(colors.Color(0.75, 0.4, 0.4))
                         c.setFont("Helvetica", max(6, char_size * 0.1))
-                        c.drawCentredString(char_x + char_size / 2, char_y + 4, "no stroke")
+                        c.drawCentredString(cx, char_y + 4, "no stroke")
                 elif st_mode == "copy":
                     if step_raw == "ref" and ch:
                         # 范字：深色标准字
                         c.setFillColor(primary_font_color)
-                        c.setFont(font, char_size * 0.68)
-                        c.drawCentredString(char_x + char_size / 2, char_y + char_size * 0.22, ch)
+                        c.setFont(font, effective_font_size)
+                        c.drawCentredString(cx, baseline_y, ch)
                     elif step_raw == "trace" and ch:
                         # 描红：浅灰字
                         c.setFillColor(trace_font_color)
-                        c.setFont(font, char_size * 0.68)
-                        c.drawCentredString(char_x + char_size / 2, char_y + char_size * 0.22, ch)
+                        c.setFont(font, effective_font_size)
+                        c.drawCentredString(cx, baseline_y, ch)
                     # blank: 不绘制字
                 elif st_mode == "trace" and ch and cell_info.get("trace"):
                     c.setFillColor(trace_font_color)
-                    c.setFont(font, char_size * 0.68)
-                    c.drawCentredString(char_x + char_size / 2, char_y + char_size * 0.22, ch)
+                    c.setFont(font, effective_font_size)
+                    c.drawCentredString(cx, baseline_y, ch)
                 # blank 模式不绘制字符
 
                 idx += 1

@@ -164,6 +164,16 @@ def gen_chinese_zitie(
         base += f";layout_mode={layout_mode}"
     if bg_style and bg_style != "none":
         base += f";bg_style={bg_style}"
+    font_color = (params.get("font_color") or "").strip().replace(";", "")
+    font_size_scale = params.get("font_size_scale")
+    if font_color:
+        base += f";font_color={font_color}"
+    if font_size_scale is not None:
+        try:
+            scale_val = max(0.5, min(0.95, float(font_size_scale)))
+            base += f";font_size_scale={scale_val}"
+        except (ValueError, TypeError):
+            pass
 
     if layout_mode == "poem_copy":
         # 古诗抄写上下对照模式：上区范字，下区对应空白抄写格
