@@ -6,7 +6,8 @@
 - **文档翻译**（`sk-translate`）：结构保留翻译，支持 Google / MyMemory / LibreTranslate  
 - **题目练习**（`sk-quiz`）：数学加减法生成、入库、A4 打印（可扩展语文/英语）  
 
-更完整的安装说明见：**[docs/INSTALL.md](docs/INSTALL.md)**
+更完整的安装说明见：**[docs/INSTALL.md](docs/INSTALL.md)**  
+生产环境发包与部署说明见：**[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**
 
 ---
 
@@ -66,6 +67,7 @@ sk-platform/
 
 | 脚本 | 作用 |
 |------|------|
+| `scripts\build-release.bat` | 一键打包生产发布包（隐藏源码/压缩归档） |
 | `scripts\start-all.bat` | 一键启动后端 + 前端 |
 | `scripts\restart-all.bat` | 一键重启 |
 | `scripts\stop-all.bat` | 一键停止 |
@@ -76,6 +78,7 @@ sk-platform/
 
 ```bash
 chmod +x scripts/*.sh
+./scripts/build-release.sh # 一键打包生产发布包（隐藏源码/压缩归档）
 ./scripts/start-all.sh      # 一键启动
 ./scripts/restart-all.sh    # 一键重启
 ./scripts/stop-all.sh       # 一键停止

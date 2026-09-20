@@ -37,6 +37,15 @@ def create_quiz_set(
     trace: bool = True,
     font_path: Optional[str] = None,
     style: Optional[str] = "trace",
+    dedup: bool = False,
+    sort_by_strokes: bool = False,
+    color: Optional[str] = "red",
+    copy_reps: int = 5,
+    ignore_punctuation: bool = True,
+    poem_title: Optional[str] = None,
+    poem_author: Optional[str] = None,
+    layout_mode: Optional[str] = None,
+    bg_style: Optional[str] = None,
 ) -> QuizSet:
     skill = resolve_skill(subject, skill_code)
     if not skill:
@@ -46,13 +55,28 @@ def create_quiz_set(
 
     params = dict(skill.get("params") or {})
     if skill["generator_key"] == "chinese_zitie":
+        from app.modules.quiz.generators import PUNCTUATION_CHARS
         params["content"] = content or ""
         params["grid_type"] = (grid_type or "tian").strip()
         params["trace"] = bool(trace)
         params["font_path"] = font_path or ""
         params["style"] = (style or "trace").strip()
-        # count ignored; driven by content length
-        count = max(1, len([c for c in (content or "") if not c.isspace()]) or 1)
+        params["dedup"] = bool(dedup)
+        params["sort_by_strokes"] = bool(sort_by_strokes)
+        params["color"] = (color or "red").strip()
+        params["copy_reps"] = int(copy_reps or 5)
+        params["ignore_punctuation"] = bool(ignore_punctuation)
+        params["poem_title"] = poem_title or ""
+        params["poem_author"] = poem_author or ""
+        params["layout_mode"] = (layout_mode or "normal").strip()
+        params["bg_style"] = (bg_style or "none").strip()
+        # count driving
+        clean_chars = [c for c in (content or "") if not c.isspace()]
+        if ignore_punctuation:
+            clean_chars = [c for c in clean_chars if c not in PUNCTUATION_CHARS]
+        if dedup:
+            clean_chars = list(dict.fromkeys(clean_chars))
+        count = max(1, len(clean_chars) or 1)
 
     items_data = generate_items(
         skill["generator_key"],
@@ -62,7 +86,10 @@ def create_quiz_set(
     )
     set_id = _new_set_id()
     if skill["generator_key"] == "chinese_zitie":
-        final_title = title or f"{_grade_label(grade)} · 字帖练习"
+        if poem_title:
+            final_title = title or f"《{poem_title}》书法练习"
+        else:
+            final_title = title or f"{_grade_label(grade)} · 字帖练习"
     else:
         final_title = title or f"{_grade_label(grade)} · {skill['label']}练习"
 

@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Catalog,
   fetchQuizCatalog,
   fetchPdfBlobUrl,
   fetchQuizFonts,
+  fetchStrokeData,
   generateQuiz,
   listQuizSets,
   pdfUrl,
   printUrl,
   QuizSet,
   QuizSetListItem,
+  StrokeData,
   SystemFont,
 } from '../api/quiz'
 import './QuizPage.css'
@@ -28,13 +30,221 @@ export default function QuizPage() {
   const [cellsPerRow, setCellsPerRow] = useState(10)
   const [fonts, setFonts] = useState<SystemFont[]>([])
   const [fontPath, setFontPath] = useState('')
-  const [zitieStyle, setZitieStyle] = useState<'trace' | 'stroke'>('trace')
+  const [zitieStyle, setZitieStyle] = useState<'trace' | 'stroke' | 'copy' | 'blank'>('trace')
+  const [dedup, setDedup] = useState(false)
+  const [sortByStrokes, setSortByStrokes] = useState(false)
+  const [gridColor, setGridColor] = useState<'red' | 'green' | 'black' | 'blue'>('red')
+  const [fontColor, setFontColor] = useState('#18181a')
+  const [copyReps, setCopyReps] = useState(5)
+  const [ignorePunctuation, setIgnorePunctuation] = useState(true)
+  const [strokeMap, setStrokeMap] = useState<Record<string, StrokeData | null>>({})
+  const [poemTitle, setPoemTitle] = useState('')
+  const [poemAuthor, setPoemAuthor] = useState('')
+  const [layoutMode, setLayoutMode] = useState<'normal' | 'poem_5' | 'poem_7' | 'poem_copy'>('normal')
+  const [bgStyle, setBgStyle] = useState<'none' | 'spring_willow' | 'green_mountain' | 'ink_paper'>('none')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<QuizSet | null>(null)
   const [history, setHistory] = useState<QuizSetListItem[]>([])
   const [showAnswers, setShowAnswers] = useState(false)
   const [previewSrc, setPreviewSrc] = useState<string | null>(null)
+  const [previewMode, setPreviewMode] = useState<'html' | 'pdf'>('html')
+
+  type BlockId = 'all' | 'title' | 'grid' | 'copyGrid' | 'footer'
+  interface BlockLayout {
+    x: number
+    y: number
+    scale: number
+  }
+  interface ZitieLayoutConfig {
+    globalScale: number
+    title: BlockLayout
+    grid: BlockLayout
+    copyGrid: BlockLayout
+    footer: BlockLayout
+  }
+
+  const initialLayoutConfig: ZitieLayoutConfig = {
+    globalScale: 1.0,
+    title: { x: 0, y: 0, scale: 1.0 },
+    grid: { x: 0, y: 0, scale: 1.0 },
+    copyGrid: { x: 0, y: 0, scale: 1.0 },
+    footer: { x: 0, y: 0, scale: 1.0 },
+  }
+
+  const [layoutConfig, setLayoutConfig] = useState<ZitieLayoutConfig>(initialLayoutConfig)
+  const [activeBlock, setActiveBlock] = useState<BlockId>('all')
+  const [isDragging, setIsDragging] = useState(false)
+  const dragStartRef = useRef<{ clientX: number; clientY: number; block: BlockId; startLayout: ZitieLayoutConfig } | null>(null)
+
+  const handleBlockMouseDown = (e: React.MouseEvent, blockId: BlockId) => {
+    if (e.button !== 0) return
+    setActiveBlock(blockId)
+    setIsDragging(true)
+    dragStartRef.current = {
+      clientX: e.clientX,
+      clientY: e.clientY,
+      block: blockId,
+      startLayout: JSON.parse(JSON.stringify(layoutConfig)),
+    }
+    e.stopPropagation()
+    e.preventDefault()
+  }
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDragging || !dragStartRef.current) return
+    const dx = (e.clientX - dragStartRef.current.clientX) / 3.7795
+    const dy = (e.clientY - dragStartRef.current.clientY) / 3.7795
+    const { block, startLayout } = dragStartRef.current
+
+    setLayoutConfig((prev) => {
+      const next = { ...prev }
+      if (block === 'all') {
+        const keys: (keyof Omit<ZitieLayoutConfig, 'globalScale'>)[] = ['title', 'grid', 'copyGrid', 'footer']
+        keys.forEach((k) => {
+          next[k] = {
+            ...next[k],
+            x: Math.round(Math.max(-80, Math.min(80, startLayout[k].x + dx))),
+            y: Math.round(Math.max(-100, Math.min(100, startLayout[k].y + dy))),
+          }
+        })
+      } else {
+        next[block] = {
+          ...next[block],
+          x: Math.round(Math.max(-80, Math.min(80, startLayout[block].x + dx))),
+          y: Math.round(Math.max(-100, Math.min(100, startLayout[block].y + dy))),
+        }
+      }
+      return next
+    })
+  }
+
+  const handleMouseUp = () => {
+    setIsDragging(false)
+    dragStartRef.current = null
+  }
+
+  const handleScaleChange = (delta: number) => {
+    setLayoutConfig((prev) => {
+      if (activeBlock === 'all') {
+        return {
+          ...prev,
+          globalScale: Math.max(0.5, Math.min(1.8, Math.round((prev.globalScale + delta) * 100) / 100)),
+        }
+      } else {
+        return {
+          ...prev,
+          [activeBlock]: {
+            ...prev[activeBlock],
+            scale: Math.max(0.5, Math.min(2.0, Math.round((prev[activeBlock].scale + delta) * 100) / 100)),
+          },
+        }
+      }
+    })
+  }
+
+  const handleGlobalScaleChange = (delta: number) => {
+    setLayoutConfig((prev) => ({
+      ...prev,
+      globalScale: Math.max(0.5, Math.min(1.8, Math.round((prev.globalScale + delta) * 100) / 100)),
+    }))
+  }
+
+  const handleResetActiveBlock = () => {
+    if (activeBlock === 'all') {
+      setLayoutConfig(initialLayoutConfig)
+    } else {
+      setLayoutConfig((prev) => ({
+        ...prev,
+        [activeBlock]: { x: 0, y: 0, scale: 1.0 },
+      }))
+    }
+  }
+
+  const handleResetAll = () => {
+    setLayoutConfig(initialLayoutConfig)
+  }
+
+  const applyTemplate = (type: 'pinyin' | 'cici' | 'strokes' | 'poem_5' | 'poem_7' | 'poem_copy' | 'essay') => {
+    setLayoutConfig(initialLayoutConfig)
+    setActiveBlock('all')
+    if (type === 'pinyin') {
+      setGridType('pinyin')
+      setZitieStyle('trace')
+      setCellsPerRow(8)
+      setTrace(true)
+      setIgnorePunctuation(true)
+      setLayoutMode('normal')
+      setBgStyle('none')
+      setPoemTitle('')
+      setPoemAuthor('')
+      setZitieContent('春眠不觉晓，处处闻啼鸟。夜来风雨声，花落知多少。')
+    } else if (type === 'cici') {
+      setGridType('tian')
+      setZitieStyle('copy')
+      setCopyReps(5)
+      setCellsPerRow(10)
+      setIgnorePunctuation(true)
+      setLayoutMode('normal')
+      setBgStyle('none')
+      setPoemTitle('')
+      setPoemAuthor('')
+      setZitieContent('天地人日月金木水火土')
+    } else if (type === 'strokes') {
+      setGridType('mi')
+      setZitieStyle('stroke')
+      setCellsPerRow(8)
+      setIgnorePunctuation(true)
+      setLayoutMode('normal')
+      setBgStyle('none')
+      setPoemTitle('')
+      setPoemAuthor('')
+      setZitieContent('一丨丿丶乀㇀乙十人八刀小山儿心水门月木火')
+    } else if (type === 'poem_5') {
+      setGridType('mi')
+      setZitieStyle('trace')
+      setCellsPerRow(5)
+      setTrace(true)
+      setIgnorePunctuation(true)
+      setLayoutMode('poem_5')
+      setBgStyle('spring_willow')
+      setPoemTitle('悯农')
+      setPoemAuthor('[唐] 李绅')
+      setZitieContent('锄禾日当午，汗滴禾下土。谁知盘中餐，粒粒皆辛苦。')
+    } else if (type === 'poem_7') {
+      setGridType('mi')
+      setZitieStyle('trace')
+      setCellsPerRow(7)
+      setTrace(true)
+      setIgnorePunctuation(true)
+      setLayoutMode('poem_7')
+      setBgStyle('green_mountain')
+      setPoemTitle('山行')
+      setPoemAuthor('[唐] 杜牧')
+      setZitieContent('远上寒山石径斜，白云生处有人家。停车坐爱枫林晚，霜叶红于二月花。')
+    } else if (type === 'poem_copy') {
+      setGridType('tian')
+      setZitieStyle('trace')
+      setCellsPerRow(5)
+      setTrace(true)
+      setIgnorePunctuation(true)
+      setLayoutMode('poem_copy')
+      setBgStyle('ink_paper')
+      setPoemTitle('悯农')
+      setPoemAuthor('[唐] 李绅')
+      setZitieContent('锄禾日当午，汗滴禾下土。谁知盘中餐，粒粒皆辛苦。')
+    } else if (type === 'essay') {
+      setGridType('fang')
+      setZitieStyle('blank')
+      setCellsPerRow(10)
+      setIgnorePunctuation(true)
+      setLayoutMode('normal')
+      setBgStyle('none')
+      setPoemTitle('')
+      setPoemAuthor('')
+      setZitieContent('一二三四五六七八九十')
+    }
+  }
 
   useEffect(() => {
     fetchQuizCatalog()
@@ -81,6 +291,20 @@ export default function QuizPage() {
     }
   }, [skills, skillCode])
 
+  // 当生成字帖后，拉取所有汉字的笔画数据（供 SVG 渲染）
+  useEffect(() => {
+    if (result && result.skill_code === 'zitie') {
+      const chars = Array.from(new Set(result.items.map((it) => it.prompt).filter(Boolean))).join('')
+      if (chars) {
+        fetchStrokeData(chars)
+          .then((data) => {
+            setStrokeMap((prev) => ({ ...prev, ...data }))
+          })
+          .catch(() => {})
+      }
+    }
+  }, [result])
+
   const onGenerate = async () => {
     setLoading(true)
     setError('')
@@ -97,6 +321,16 @@ export default function QuizPage() {
             trace: trace !== false,
             font_path: fontPath || undefined,
             style: zitieStyle || 'trace',
+            dedup,
+            sort_by_strokes: sortByStrokes,
+            color: gridColor,
+            font_color: fontColor,
+            copy_reps: copyReps,
+            ignore_punctuation: ignorePunctuation,
+            poem_title: poemTitle || undefined,
+            poem_author: poemAuthor || undefined,
+            layout_mode: layoutMode,
+            bg_style: bgStyle,
           }
         : {
             subject,
@@ -201,55 +435,211 @@ export default function QuizPage() {
         {isZitie && (
           <>
             <div className="field-row">
+              <label>经典字帖模板（点击一键应用）</label>
+              <div className="template-presets">
+                <button type="button" className="tpl-btn" onClick={() => applyTemplate('pinyin')}>
+                  🔤 拼音田字格
+                </button>
+                <button type="button" className="tpl-btn" onClick={() => applyTemplate('cici')}>
+                  📝 生字组词·临摹
+                </button>
+                <button type="button" className="tpl-btn" onClick={() => applyTemplate('strokes')}>
+                  ✍️ 28种基础笔画
+                </button>
+                <button type="button" className="tpl-btn" onClick={() => applyTemplate('poem_5')}>
+                  📜 五言古诗书法
+                </button>
+                <button type="button" className="tpl-btn" onClick={() => applyTemplate('poem_7')}>
+                  🏔️ 七言诗词书法
+                </button>
+                <button type="button" className="tpl-btn" onClick={() => applyTemplate('poem_copy')}>
+                  🎋 五言古诗抄写
+                </button>
+                <button type="button" className="tpl-btn" onClick={() => applyTemplate('essay')}>
+                  📄 作文稿纸格
+                </button>
+              </div>
+            </div>
+
+            <div className="field-row">
               <label>练习文字</label>
               <textarea
                 className="zitie-input"
-                rows={4}
+                rows={3}
                 value={zitieContent}
                 onChange={(e) => setZitieContent(e.target.value)}
                 placeholder="输入要练习的汉字、词语或古诗，将按字生成田字格字帖"
               />
-              <p className="hint">将按字符生成格子；空格与换行会忽略。适合描红临写。</p>
+              <p className="hint">将按字符生成格子；空格与换行会忽略。支持去重与笔画排序。</p>
             </div>
+
             <div className="field-row inline">
               <div>
                 <label>格子类型</label>
                 <select value={gridType} onChange={(e) => setGridType(e.target.value)}>
                   <option value="tian">田字格</option>
                   <option value="mi">米字格</option>
-                  <option value="fang">方格</option>
+                  <option value="pinyin">拼音田字格（四线三格+田字格）</option>
+                  <option value="hui">回字格（回宫格）</option>
+                  <option value="jiugong">九宫格</option>
+                  <option value="fang">方格（无内线）</option>
+                  <option value="line">横线格</option>
                 </select>
+              </div>
+              <div>
+                <label>格线颜色</label>
+                <select value={gridColor} onChange={(e) => setGridColor(e.target.value as any)}>
+                  <option value="red">经典朱砂红</option>
+                  <option value="green">护眼竹绿</option>
+                  <option value="black">雅致墨黑</option>
+                  <option value="blue">典雅青蓝</option>
+                </select>
+              </div>
+              <div>
+                <label>字体颜色</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select value={fontColor} onChange={(e) => setFontColor(e.target.value)}>
+                    <option value="#18181a">雅致墨黑</option>
+                    <option value="#b71c1c">传统朱砂</option>
+                    <option value="#1a365d">典雅藏青</option>
+                    <option value="#4a2f13">沉香茶褐</option>
+                    <option value="#1b4332">黛青竹绿</option>
+                  </select>
+                  <input
+                    type="color"
+                    value={fontColor}
+                    onChange={(e) => setFontColor(e.target.value)}
+                    style={{ width: '28px', height: '28px', padding: 0, border: 'none', cursor: 'pointer', borderRadius: '4px' }}
+                    title="自定义字体颜色"
+                  />
+                </div>
               </div>
               <div>
                 <label>每行格数</label>
                 <select value={cellsPerRow} onChange={(e) => setCellsPerRow(Number(e.target.value))}>
-                  {[6, 8, 9, 10, 11, 12].map((n) => (
-                    <option key={n} value={n}>{n}</option>
+                  {[5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                    <option key={n} value={n}>{n} 格</option>
                   ))}
                 </select>
               </div>
+              <div>
+                <label>中国风背景</label>
+                <select value={bgStyle} onChange={(e) => setBgStyle(e.target.value as any)}>
+                  <option value="none">素雅纯白（省墨）</option>
+                  <option value="spring_willow">柳燕春晓（水墨柳燕）</option>
+                  <option value="green_mountain">青绿山水（翠竹青山）</option>
+                  <option value="ink_paper">水墨宣纸（宣纸雅韵）</option>
+                </select>
+              </div>
+              <div>
+                <label>排版样式</label>
+                <select
+                  value={layoutMode}
+                  onChange={(e) => {
+                    const m = e.target.value as any
+                    setLayoutMode(m)
+                    if (m === 'poem_5' || m === 'poem_copy') setCellsPerRow(5)
+                    if (m === 'poem_7') setCellsPerRow(7)
+                  }}
+                >
+                  <option value="normal">自由排版</option>
+                  <option value="poem_5">五言古诗（5列对齐）</option>
+                  <option value="poem_7">七言古诗（7列对齐）</option>
+                  <option value="poem_copy">五言古诗抄写（上下对照）</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="field-row inline">
+              <div>
+                <label>古诗标题（可选）</label>
+                <input
+                  type="text"
+                  placeholder="如：悯农"
+                  value={poemTitle}
+                  onChange={(e) => setPoemTitle(e.target.value)}
+                />
+              </div>
+              <div>
+                <label>朝代与作者（可选）</label>
+                <input
+                  type="text"
+                  placeholder="如：[唐] 李绅"
+                  value={poemAuthor}
+                  onChange={(e) => setPoemAuthor(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="field-row inline">
+              <div style={{ flex: 1 }}>
+                <label>练习模式</label>
+                <select value={zitieStyle} onChange={(e) => setZitieStyle(e.target.value as any)}>
+                  <option value="trace">全格描红（浅灰范字）</option>
+                  <option value="stroke">笔顺分解（按笔画逐步展开）</option>
+                  <option value="copy">范字临摹（首格深色范字+描红+空格）</option>
+                  <option value="blank">空白练字格（纯练习纸）</option>
+                </select>
+              </div>
+              {zitieStyle === 'copy' && (
+                <div>
+                  <label>每字练习格数</label>
+                  <select value={copyReps} onChange={(e) => setCopyReps(Number(e.target.value))}>
+                    <option value={3}>3 格（1范字 + 2描红）</option>
+                    <option value={5}>5 格（1范字 + 2描红 + 2空格）</option>
+                    <option value={8}>8 格（1范字 + 2描红 + 5空格）</option>
+                    <option value={10}>10 格（整行练一字）</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="field-row">
               <div className="check-row">
                 <label className="check-label">
                   <input
                     type="checkbox"
-                    checked={trace}
-                    onChange={(e) => setTrace(e.target.checked)}
-                    disabled={zitieStyle === 'stroke'}
+                    checked={ignorePunctuation}
+                    onChange={(e) => setIgnorePunctuation(e.target.checked)}
                   />
-                  描红（浅灰范字）
+                  自动过滤标点符号（不生成标点格）
                 </label>
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    checked={dedup}
+                    onChange={(e) => setDedup(e.target.checked)}
+                  />
+                  自动去重（去除重复字符）
+                </label>
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    checked={sortByStrokes}
+                    onChange={(e) => setSortByStrokes(e.target.checked)}
+                  />
+                  按笔画数排序（由少到多）
+                </label>
+                {zitieStyle === 'trace' && (
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      checked={trace}
+                      onChange={(e) => setTrace(e.target.checked)}
+                    />
+                    描红（浅灰范字）
+                  </label>
+                )}
               </div>
-            </div>
-            <div className="field-row">
-              <label>字体样式</label>
-              <select value={zitieStyle} onChange={(e) => setZitieStyle(e.target.value as 'trace' | 'stroke')}>
-                <option value="trace">描红（完整字浅灰）</option>
-                <option value="stroke">按笔画逐步到完整字</option>
-              </select>
               <p className="hint">
-                「笔画渐进」会为每个字生成多格：第 1 笔 → 第 1～2 笔 → … → 完整字（需联网拉取笔画数据，首次较慢）。
+                {zitieStyle === 'stroke'
+                  ? '「笔顺分解」为每个字生成多格：第 1 笔 → 前 2 笔 → … → 完整字（当前笔画高亮标红）。'
+                  : zitieStyle === 'copy'
+                    ? '「范字临摹」每个字一组：首格深色范字对照，后跟浅灰描红与自主临写空格。'
+                    : '勾选「按笔画数排序」可让汉字从简单笔画到复杂笔画循序渐进练习。'}
               </p>
             </div>
+
             <div className="field-row">
               <label>字体（本机）</label>
               <select
@@ -265,7 +655,7 @@ export default function QuizPage() {
                 ))}
               </select>
               <p className="hint">
-                优先列出本机中文字体（宋体/楷体/仿宋/微软雅黑等）。列表来自运行后端的电脑 Fonts 目录。
+                优先列出本机中文字体（楷体/宋体/仿宋等）。列表来自运行后端的电脑 Fonts 目录。
               </p>
             </div>
           </>
@@ -330,73 +720,340 @@ export default function QuizPage() {
             <button
               className="btn-primary"
               type="button"
-              onClick={async () => {
-                try {
-                  if (result.skill_code === 'zitie') {
-                    const blobUrl = await fetchPdfBlobUrl(result.set_id, false, false)
-                    setPreviewSrc(blobUrl)
-                  } else {
-                    setPreviewSrc(printUrl(result.set_id, false, !noSeq))
-                  }
-                } catch (e: any) {
-                  setError(e?.message || '预览加载失败')
-                }
+              onClick={() => {
+                setPreviewMode('html')
+                setPreviewSrc(printUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig)))
               }}
             >
               打印预览
             </button>
             {result.skill_code !== 'zitie' && (
               <>
-                <a className="btn-primary outline" href={printUrl(result.set_id, false, !noSeq)} target="_blank" rel="noreferrer">
+                <a className="btn-primary outline" href={printUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig))} target="_blank" rel="noreferrer">
                   打印练习卷
                 </a>
-                <a className="btn-primary outline" href={printUrl(result.set_id, true, !noSeq)} target="_blank" rel="noreferrer">
+                <a className="btn-primary outline" href={printUrl(result.set_id, true, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig))} target="_blank" rel="noreferrer">
                   打印答案卷
                 </a>
               </>
             )}
             <a
               className="btn-primary"
-              href={pdfUrl(result.set_id, false, !noSeq)}
+              href={pdfUrl(result.set_id, false, !noSeq, false, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig))}
               target="_blank"
               rel="noreferrer"
             >
               {result.skill_code === 'zitie' ? '导出字帖 PDF' : '导出 PDF 练习卷'}
             </a>
             {result.skill_code !== 'zitie' && (
-              <a className="btn-primary outline" href={pdfUrl(result.set_id, true, !noSeq)} target="_blank" rel="noreferrer">
+              <a className="btn-primary outline" href={pdfUrl(result.set_id, true, !noSeq, false, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig))} target="_blank" rel="noreferrer">
                 导出 PDF 答案卷
               </a>
             )}
           </div>
-          {result.skill_code === 'zitie' ? (
-            <div className="zitie-preview" style={{ gridTemplateColumns: `repeat(${result.columns || 10}, 1fr)` }}>
-              {result.items.map((it) => {
-                const meta = Object.fromEntries(
-                  (it.analysis || '')
-                    .split(';')
-                    .filter(Boolean)
-                    .map((p) => {
-                      const i = p.indexOf('=')
-                      return i >= 0 ? [p.slice(0, i), p.slice(i + 1)] : [p, '']
-                    }),
-                )
-                const isStroke = meta.style === 'stroke'
-                const stepLabel =
-                  isStroke && meta.step && meta.total
-                    ? `${meta.step}/${meta.total}`
-                    : isStroke && meta.step
-                      ? `第${meta.step}笔`
-                      : ''
-                return (
-                  <div key={it.seq} className={`zitie-cell ${isStroke ? 'stroke-step' : ''}`}>
-                    <span className="zitie-char">{it.prompt}</span>
-                    {stepLabel ? <span className="zitie-step">{stepLabel}</span> : null}
+          {result.skill_code === 'zitie' ? (() => {
+            const firstMeta = Object.fromEntries(
+              (result.items[0]?.analysis || '')
+                .split(';')
+                .filter(Boolean)
+                .map((p) => {
+                  const i = p.indexOf('=')
+                  return i >= 0 ? [p.slice(0, i), p.slice(i + 1)] : [p, '']
+                }),
+            )
+            const previewBg = firstMeta.bg_style || bgStyle
+            const previewPoemTitle = firstMeta.poem_title || poemTitle
+            const previewPoemAuthor = firstMeta.poem_author || poemAuthor
+            const previewLayout = firstMeta.layout_mode || layoutMode
+            const isPreviewPoem = Boolean(previewPoemTitle || previewLayout !== 'normal')
+            const isCopyLayout = previewLayout === 'poem_copy'
+            const currentGridColor = firstMeta.color || gridColor
+
+            const renderCell = (it: any) => {
+              const meta = Object.fromEntries(
+                (it.analysis || '')
+                  .split(';')
+                  .filter(Boolean)
+                  .map((p: string) => {
+                    const i = p.indexOf('=')
+                    return i >= 0 ? [p.slice(0, i), p.slice(i + 1)] : [p, '']
+                  }),
+              )
+              const isStroke = meta.style === 'stroke'
+              const isCopy = meta.style === 'copy'
+              const isTrace = meta.style === 'trace'
+              const stepNum = meta.step ? Number(meta.step) : 0
+              const strokeData = it.prompt ? strokeMap[it.prompt] : null
+              const gtype = meta.grid || 'tian'
+
+              return (
+                <div key={it.seq} className={`zitie-cell grid-${gtype}`}>
+                  {gtype === 'tian' && (
+                    <svg className="grid-bg" viewBox="0 0 100 100">
+                      <line x1="50" y1="0" x2="50" y2="100" stroke="currentColor" strokeDasharray="3,3" />
+                      <line x1="0" y1="50" x2="100" y2="50" stroke="currentColor" strokeDasharray="3,3" />
+                    </svg>
+                  )}
+                  {gtype === 'pinyin' && (
+                    <svg className="grid-bg" viewBox="0 0 100 100">
+                      <line x1="0" y1="0" x2="100" y2="0" stroke="currentColor" strokeWidth="1" />
+                      <line x1="0" y1="9.3" x2="100" y2="9.3" stroke="currentColor" strokeDasharray="2,2" strokeWidth="0.8" />
+                      <line x1="0" y1="18.6" x2="100" y2="18.6" stroke="currentColor" strokeDasharray="2,2" strokeWidth="0.8" />
+                      <line x1="0" y1="28" x2="100" y2="28" stroke="currentColor" strokeWidth="1" />
+                      <line x1="50" y1="28" x2="50" y2="100" stroke="currentColor" strokeDasharray="3,3" strokeWidth="0.8" />
+                      <line x1="0" y1="64" x2="100" y2="64" stroke="currentColor" strokeDasharray="3,3" strokeWidth="0.8" />
+                    </svg>
+                  )}
+                  {gtype === 'mi' && (
+                    <svg className="grid-bg" viewBox="0 0 100 100">
+                      <line x1="50" y1="0" x2="50" y2="100" stroke="currentColor" strokeDasharray="3,3" />
+                      <line x1="0" y1="50" x2="100" y2="50" stroke="currentColor" strokeDasharray="3,3" />
+                      <line x1="0" y1="0" x2="100" y2="100" stroke="currentColor" strokeDasharray="3,3" />
+                      <line x1="100" y1="0" x2="0" y2="100" stroke="currentColor" strokeDasharray="3,3" />
+                    </svg>
+                  )}
+                  {gtype === 'hui' && (
+                    <svg className="grid-bg" viewBox="0 0 100 100">
+                      <rect x="22" y="22" width="56" height="56" fill="none" stroke="currentColor" strokeDasharray="3,3" />
+                    </svg>
+                  )}
+                  {gtype === 'jiugong' && (
+                    <svg className="grid-bg" viewBox="0 0 100 100">
+                      <line x1="33.3" y1="0" x2="33.3" y2="100" stroke="currentColor" strokeDasharray="3,3" />
+                      <line x1="66.6" y1="0" x2="66.6" y2="100" stroke="currentColor" strokeDasharray="3,3" />
+                      <line x1="0" y1="33.3" x2="100" y2="33.3" stroke="currentColor" strokeDasharray="3,3" />
+                      <line x1="0" y1="66.6" x2="100" y2="66.6" stroke="currentColor" strokeDasharray="3,3" />
+                    </svg>
+                  )}
+
+                  {isStroke && it.prompt && strokeData && strokeData.strokes && stepNum > 0 ? (
+                    <>
+                      <svg className="zitie-stroke-svg" viewBox="0 0 1024 1024">
+                        <g transform="scale(1, -1) translate(0, -900)">
+                          {strokeData.strokes.slice(stepNum).map((d: string, i: number) => (
+                            <path key={`f-${i}`} d={d} fill="#444b58" />
+                          ))}
+                          {strokeData.strokes.slice(0, stepNum - 1).map((d: string, i: number) => (
+                            <path key={`p-${i}`} d={d} fill="#d0d4dc" />
+                          ))}
+                          {stepNum <= strokeData.strokes.length && (
+                            <path d={strokeData.strokes[stepNum - 1]} fill="#ff5252" />
+                          )}
+                        </g>
+                      </svg>
+                      <span className="zitie-step">{stepNum}/{meta.total || strokeData.strokes.length}</span>
+                    </>
+                  ) : isStroke && it.prompt ? (
+                    <>
+                      <span className="zitie-char trace">{it.prompt}</span>
+                      {meta.step ? <span className="zitie-step">{meta.step}/{meta.total || ''}</span> : null}
+                    </>
+                  ) : isCopy ? (
+                    meta.step === 'ref' && it.prompt ? (
+                      <span className="zitie-char ref">{it.prompt}</span>
+                    ) : meta.step === 'trace' && it.prompt ? (
+                      <span className="zitie-char trace">{it.prompt}</span>
+                    ) : null
+                  ) : (isTrace || isPreviewPoem) && it.prompt && meta.trace !== '0' ? (
+                    <span className="zitie-char trace">{it.prompt}</span>
+                  ) : null}
+                </div>
+              )
+            }
+
+            const posToolbar = (previewBg !== 'none' || isPreviewPoem) && (
+              <div className="zitie-pos-toolbar">
+                <div className="pos-tools-left">
+                  <span className="pos-hint">💡 鼠标点击各模块可自由拖动与缩放组合</span>
+                  <label className="pos-select-label">
+                    模块：
+                    <select
+                      value={activeBlock}
+                      onChange={(e) => setActiveBlock(e.target.value as BlockId)}
+                    >
+                      <option value="all">整体/全部</option>
+                      <option value="title">题名牌</option>
+                      <option value="grid">诗词表格</option>
+                      {isCopyLayout && <option value="copyGrid">抄写表格</option>}
+                      <option value="footer">姓名/日期</option>
+                    </select>
+                  </label>
+                  <div className="pos-scale-group">
+                    <span className="scale-label">模块缩放:</span>
+                    <button type="button" className="scale-btn" onClick={() => handleScaleChange(-0.05)}>-</button>
+                    <span className="scale-val">
+                      {activeBlock === 'all'
+                        ? `${Math.round(layoutConfig.globalScale * 100)}%`
+                        : `${Math.round(layoutConfig[activeBlock].scale * 100)}%`}
+                    </span>
+                    <button type="button" className="scale-btn" onClick={() => handleScaleChange(0.05)}>+</button>
                   </div>
-                )
-              })}
-            </div>
-          ) : (
+                  <div className="pos-scale-group">
+                    <span className="scale-label">全局:</span>
+                    <button type="button" className="scale-btn" onClick={() => handleGlobalScaleChange(-0.05)}>-</button>
+                    <span className="scale-val">{Math.round(layoutConfig.globalScale * 100)}%</span>
+                    <button type="button" className="scale-btn" onClick={() => handleGlobalScaleChange(0.05)}>+</button>
+                  </div>
+                  <span className="pos-coords">
+                    {activeBlock === 'all'
+                      ? '位移: 整体'
+                      : `${activeBlock}: X ${layoutConfig[activeBlock].x >= 0 ? '+' : ''}${layoutConfig[activeBlock].x}mm, Y ${layoutConfig[activeBlock].y >= 0 ? '+' : ''}${layoutConfig[activeBlock].y}mm`}
+                  </span>
+                </div>
+                <div className="pos-tools-right">
+                  <button
+                    type="button"
+                    className="pos-reset-btn"
+                    onClick={handleResetActiveBlock}
+                    title="复位当前选中模块"
+                  >
+                    ↺ 选中复位
+                  </button>
+                  <button
+                    type="button"
+                    className="pos-reset-btn danger"
+                    onClick={handleResetAll}
+                    title="全部模块复位"
+                  >
+                    ↺ 全部复位
+                  </button>
+                </div>
+              </div>
+            )
+
+            if (isCopyLayout) {
+              const refItems = result.items.filter((it) => it.analysis?.includes('section=ref'))
+              const copyItems = result.items.filter((it) => it.analysis?.includes('section=copy'))
+              const displayRefs = refItems.length ? refItems : result.items.slice(0, 20)
+              const displayCopies = copyItems.length ? copyItems : result.items.slice(20)
+
+              return (
+                <div>
+                  {posToolbar}
+                  <div
+                    className={`zitie-preview color-${currentGridColor} ${previewBg !== 'none' ? `has-bg bg-${previewBg}` : ''}`}
+                    style={{ '--font-color': fontColor } as any}
+                    onMouseMove={handleMouseMove}
+                    onMouseUp={handleMouseUp}
+                    onMouseLeave={handleMouseUp}
+                  >
+                    <div className="chinese-preview-frame">
+                      <div className="poem-content-wrap">
+                        <div
+                          className={`preview-poem-card draggable-block ${activeBlock === 'grid' || activeBlock === 'all' ? 'is-active' : ''} ${isDragging && (dragStartRef.current?.block === 'grid' || dragStartRef.current?.block === 'all') ? 'is-dragging' : ''}`}
+                          style={{
+                            transform: `translate(${layoutConfig.grid.x}mm, ${layoutConfig.grid.y}mm) scale(${layoutConfig.grid.scale * layoutConfig.globalScale})`,
+                          }}
+                          onMouseDown={(e) => handleBlockMouseDown(e, 'grid')}
+                        >
+                          <div
+                            className={`preview-poem-badge draggable-block ${activeBlock === 'title' ? 'is-active' : ''} ${isDragging && dragStartRef.current?.block === 'title' ? 'is-dragging' : ''}`}
+                            style={{
+                              transform: `translate(${layoutConfig.title.x}mm, ${layoutConfig.title.y}mm) scale(${layoutConfig.title.scale * layoutConfig.globalScale})`,
+                            }}
+                            onMouseDown={(e) => handleBlockMouseDown(e, 'title')}
+                          >
+                            <span className="badge-title" style={{ color: fontColor }}>【  {previewPoemTitle || '五言古诗'}  】</span>
+                            {previewPoemAuthor && <span className="badge-author" style={{ color: fontColor }}>{previewPoemAuthor}</span>}
+                          </div>
+                          <div className="preview-poem-grid cols-5">
+                            {displayRefs.map(renderCell)}
+                          </div>
+                        </div>
+
+                        <div
+                          className={`preview-poem-card draggable-block ${activeBlock === 'copyGrid' || activeBlock === 'all' ? 'is-active' : ''} ${isDragging && (dragStartRef.current?.block === 'copyGrid' || dragStartRef.current?.block === 'all') ? 'is-dragging' : ''}`}
+                          style={{
+                            transform: `translate(${layoutConfig.copyGrid.x}mm, ${layoutConfig.copyGrid.y}mm) scale(${layoutConfig.copyGrid.scale * layoutConfig.globalScale})`,
+                          }}
+                          onMouseDown={(e) => handleBlockMouseDown(e, 'copyGrid')}
+                        >
+                          <div className="preview-section-badge">【  自 主 抄 写  】</div>
+                          <div className="preview-poem-grid cols-5">
+                            {displayCopies.map(renderCell)}
+                          </div>
+                        </div>
+
+                        <div
+                          className={`preview-poem-footer draggable-block ${activeBlock === 'footer' || activeBlock === 'all' ? 'is-active' : ''} ${isDragging && (dragStartRef.current?.block === 'footer' || dragStartRef.current?.block === 'all') ? 'is-dragging' : ''}`}
+                          style={{
+                            transform: `translate(${layoutConfig.footer.x}mm, ${layoutConfig.footer.y}mm) scale(${layoutConfig.footer.scale * layoutConfig.globalScale})`,
+                            color: fontColor,
+                          }}
+                          onMouseDown={(e) => handleBlockMouseDown(e, 'footer')}
+                        >
+                          <span>姓名：______________</span>
+                          <span>日期：______________</span>
+                          <span>得分：________</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )
+            }
+
+            if (isPreviewPoem) {
+              return (
+                <div>
+                  {posToolbar}
+                  <div
+                    className={`zitie-preview color-${currentGridColor} ${previewBg !== 'none' ? `has-bg bg-${previewBg}` : ''}`}
+                    style={{ '--font-color': fontColor } as any}
+                    onMouseMove={handleMouseMove}
+                    onMouseUp={handleMouseUp}
+                    onMouseLeave={handleMouseUp}
+                  >
+                    <div className="chinese-preview-frame">
+                      <div className="poem-content-wrap">
+                        <div
+                          className={`preview-poem-badge draggable-block ${activeBlock === 'title' || activeBlock === 'all' ? 'is-active' : ''} ${isDragging && (dragStartRef.current?.block === 'title' || dragStartRef.current?.block === 'all') ? 'is-dragging' : ''}`}
+                          style={{
+                            transform: `translate(${layoutConfig.title.x}mm, ${layoutConfig.title.y}mm) scale(${layoutConfig.title.scale * layoutConfig.globalScale})`,
+                          }}
+                          onMouseDown={(e) => handleBlockMouseDown(e, 'title')}
+                        >
+                          <span className="badge-title" style={{ color: fontColor }}>【  {previewPoemTitle || '古诗书法'}  】</span>
+                          {previewPoemAuthor && <span className="badge-author" style={{ color: fontColor }}>{previewPoemAuthor}</span>}
+                        </div>
+                        <div
+                          className={`preview-poem-grid-wrap draggable-block ${activeBlock === 'grid' || activeBlock === 'all' ? 'is-active' : ''} ${isDragging && (dragStartRef.current?.block === 'grid' || dragStartRef.current?.block === 'all') ? 'is-dragging' : ''}`}
+                          style={{
+                            transform: `translate(${layoutConfig.grid.x}mm, ${layoutConfig.grid.y}mm) scale(${layoutConfig.grid.scale * layoutConfig.globalScale})`,
+                          }}
+                          onMouseDown={(e) => handleBlockMouseDown(e, 'grid')}
+                        >
+                          <div className={`preview-poem-grid cols-${result.columns || 5}`}>
+                            {result.items.map(renderCell)}
+                          </div>
+                        </div>
+                        <div
+                          className={`preview-poem-footer draggable-block ${activeBlock === 'footer' || activeBlock === 'all' ? 'is-active' : ''} ${isDragging && (dragStartRef.current?.block === 'footer' || dragStartRef.current?.block === 'all') ? 'is-dragging' : ''}`}
+                          style={{
+                            transform: `translate(${layoutConfig.footer.x}mm, ${layoutConfig.footer.y}mm) scale(${layoutConfig.footer.scale * layoutConfig.globalScale})`,
+                            color: fontColor,
+                          }}
+                          onMouseDown={(e) => handleBlockMouseDown(e, 'footer')}
+                        >
+                          <span>姓名：______________</span>
+                          <span>日期：______________</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )
+            }
+
+            return (
+              <div
+                className={`zitie-preview color-${currentGridColor} ${previewBg !== 'none' ? `has-bg bg-${previewBg}` : ''}`}
+                style={{ gridTemplateColumns: `repeat(${result.columns || 10}, 1fr)` }}
+              >
+                {result.items.map(renderCell)}
+              </div>
+            )
+          })() : (
           <div className={`preview-grid cols-${result.columns}`}>
             {result.items.map((it) => (
               <div key={it.seq} className="q-item">
@@ -431,9 +1088,11 @@ export default function QuizPage() {
                   <a href={pdfUrl(h.set_id, false, !noSeq)} target="_blank" rel="noreferrer">
                     PDF
                   </a>
-                  <a href={pdfUrl(h.set_id, true, !noSeq)} target="_blank" rel="noreferrer">
-                    答案PDF
-                  </a>
+                  {h.skill_label?.indexOf('字帖') === -1 && (
+                    <a href={pdfUrl(h.set_id, true, !noSeq)} target="_blank" rel="noreferrer">
+                      答案PDF
+                    </a>
+                  )}
                 </div>
               </li>
             ))}
@@ -453,31 +1112,55 @@ export default function QuizPage() {
         >
           <div className="preview-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="preview-toolbar">
-              <strong>打印预览</strong>
+              <div className="preview-tabs">
+                <button
+                  type="button"
+                  className={previewMode === 'html' ? 'active' : ''}
+                  onClick={() => {
+                    setPreviewMode('html')
+                    if (result) setPreviewSrc(printUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig)))
+                  }}
+                >
+                  网页打印预览
+                </button>
+                <button
+                  type="button"
+                  className={previewMode === 'pdf' ? 'active' : ''}
+                  onClick={async () => {
+                    setPreviewMode('pdf')
+                    if (result) {
+                      try {
+                        const blobUrl = await fetchPdfBlobUrl(result.set_id, false, !noSeq, layoutConfig.grid.x, layoutConfig.grid.y, fontColor, JSON.stringify(layoutConfig))
+                        setPreviewSrc(blobUrl)
+                      } catch (e: any) {
+                        setError(e?.message || 'PDF 加载失败')
+                      }
+                    }
+                  }}
+                >
+                  PDF 预览
+                </button>
+              </div>
+
               <div className="preview-toolbar-actions">
                 <button
                   type="button"
                   className="btn-primary"
                   onClick={() => {
-                    const frame = document.getElementById('sk-print-frame') as
-                      | HTMLIFrameElement
-                      | HTMLEmbedElement
-                      | null
+                    const frame = document.getElementById('sk-print-frame') as HTMLIFrameElement | null
                     try {
-                      const win = (frame as HTMLIFrameElement)?.contentWindow
-                      if (win) {
-                        win.focus()
-                        win.print()
+                      if (frame?.contentWindow) {
+                        frame.contentWindow.focus()
+                        frame.contentWindow.print()
                         return
                       }
                     } catch {
                       /* ignore */
                     }
-                    // PDF embed：新窗口打开后用户可 Ctrl+P
                     window.open(previewSrc || '', '_blank')
                   }}
                 >
-                  打印
+                  立即打印
                 </button>
                 <a className="btn-primary outline" href={previewSrc || '#'} target="_blank" rel="noreferrer">
                   新窗口打开
@@ -496,22 +1179,13 @@ export default function QuizPage() {
                 </button>
               </div>
             </div>
-            {previewSrc?.startsWith('blob:') || previewSrc?.includes('/pdf') ? (
-              <embed
-                id="sk-print-frame"
-                title="print-preview"
-                src={previewSrc || undefined}
-                type="application/pdf"
-                className="preview-frame"
-              />
-            ) : (
-              <iframe
-                id="sk-print-frame"
-                title="print-preview"
-                src={previewSrc || undefined}
-                className="preview-frame"
-              />
-            )}
+
+            <iframe
+              id="sk-print-frame"
+              title="print-preview"
+              src={previewSrc || undefined}
+              className="preview-frame"
+            />
           </div>
         </div>
       )}

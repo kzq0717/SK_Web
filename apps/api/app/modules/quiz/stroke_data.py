@@ -7,7 +7,7 @@ import re
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 _CACHE: dict[str, dict[str, Any] | None] = {}
 _CDNS = [
@@ -70,6 +70,15 @@ def stroke_count(char: str) -> int:
     if not data:
         return 0
     return len(data.get("strokes") or [])
+
+
+def get_chars_stroke_data(chars: Sequence[str]) -> dict[str, dict[str, Any] | None]:
+    """Batch fetch stroke data for multiple unique characters."""
+    result: dict[str, dict[str, Any] | None] = {}
+    for ch in chars:
+        if ch and len(ch) == 1 and ch not in result:
+            result[ch] = get_stroke_data(ch)
+    return result
 
 
 # --- SVG path → polyline points (hanzi-writer 1024x1024 viewBox) ---

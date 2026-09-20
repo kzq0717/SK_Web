@@ -17,10 +17,19 @@ class QuizGenerateRequest(BaseModel):
     title: Optional[str] = None
     # 字帖专用
     content: Optional[str] = Field(None, description="字帖练习文字")
-    grid_type: Optional[str] = Field("tian", description="tian|mi|fang 田字格/米字格/方格")
+    grid_type: Optional[str] = Field("tian", description="tian|mi|hui|jiugong|fang|line|pinyin 田字格/米字格/回字格/九宫格/方格/横线格/拼音田字格")
     trace: Optional[bool] = Field(True, description="是否描红（浅灰范字）")
     font_path: Optional[str] = Field(None, description="本机字体路径或名称")
-    style: Optional[str] = Field("trace", description="trace描红 | stroke笔画渐进")
+    style: Optional[str] = Field("trace", description="trace描红 | stroke笔顺分解 | copy范字临摹 | blank空白练字")
+    dedup: Optional[bool] = Field(False, description="是否去除重复汉字")
+    sort_by_strokes: Optional[bool] = Field(False, description="是否按笔画数由少到多排序")
+    color: Optional[str] = Field("red", description="格线颜色: red|green|black|blue")
+    copy_reps: Optional[int] = Field(5, description="范字临摹模式下每字练习格数")
+    ignore_punctuation: Optional[bool] = Field(True, description="是否自动过滤标点符号（不生成标点格）")
+    poem_title: Optional[str] = Field(None, description="诗词标题（如《悯农》）")
+    poem_author: Optional[str] = Field(None, description="朝代与作者（如 [唐] 李绅）")
+    layout_mode: Optional[str] = Field("normal", description="排版模式: normal|poem_5|poem_7|poem_copy")
+    bg_style: Optional[str] = Field("none", description="背景风格: none|spring_willow|green_mountain|ink_paper")
 
     @field_validator("trace", mode="before")
     @classmethod

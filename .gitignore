@@ -29,6 +29,7 @@ node_modules/
 apps/web/node_modules/
 apps/web/dist/
 apps/web/.vite/
+*.tsbuildinfo
 *.log
 npm-debug.log*
 
@@ -51,3 +52,7 @@ apps/api/*.png
 
 # runtime pids/logs
 scripts/.run/
+
+# Release bundles
+release/
+*.zip

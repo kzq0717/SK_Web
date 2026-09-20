@@ -294,24 +294,422 @@
 .quiz-page .zitie-preview {
   display: grid;
   gap: 6px;
-  max-height: 420px;
+  max-height: 440px;
   overflow: auto;
-  padding: 0.5rem;
+  padding: 0.6rem;
+  background: rgba(0, 12, 24, 0.5);
+  border-radius: 8px;
+  border: 1px solid rgba(0, 229, 255, 0.15);
+  --cell-border: rgba(210, 75, 75, 0.7);
+  --cell-line: rgba(230, 110, 110, 0.35);
+}
+.quiz-page .zitie-preview.color-green {
+  --cell-border: rgba(56, 142, 60, 0.75);
+  --cell-line: rgba(129, 199, 132, 0.38);
+}
+.quiz-page .zitie-preview.color-black {
+  --cell-border: rgba(170, 170, 180, 0.7);
+  --cell-line: rgba(140, 140, 150, 0.35);
+}
+.quiz-page .zitie-preview.color-blue {
+  --cell-border: rgba(33, 150, 243, 0.75);
+  --cell-line: rgba(144, 202, 249, 0.38);
 }
 
-.quiz-page .zitie-cell {
-  aspect-ratio: 1;
-  border: 1px solid rgba(200, 80, 80, 0.55);
-  background:
-    linear-gradient(rgba(200, 100, 100, 0.2) 1px, transparent 1px) 50% 0 / 100% 100%,
-    linear-gradient(90deg, rgba(200, 100, 100, 0.2) 1px, transparent 1px) 0 50% / 100% 100%,
-    rgba(0, 0, 0, 0.25);
+/* Chinese-style backgrounds */
+.quiz-page .zitie-preview.has-bg {
+  background-size: cover;
+  background-position: center;
+  position: relative;
+}
+.quiz-page .zitie-preview.bg-spring_willow {
+  background-image: url('/backgrounds/spring_willow.jpg');
+}
+.quiz-page .zitie-preview.bg-green_mountain {
+  background-image: url('/backgrounds/green_mountain.jpg');
+}
+.quiz-page .zitie-preview.bg-ink_paper {
+  background-image: url('/backgrounds/ink_paper.jpg');
+}
+
+/* Position & Modular Layout Toolbar */
+.quiz-page .zitie-pos-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: rgba(11, 18, 32, 0.9);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  border-radius: 8px;
+  padding: 8px 14px;
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+  color: #c8e0f0;
+}
+.quiz-page .pos-tools-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.quiz-page .pos-tools-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.quiz-page .pos-hint {
+  color: #8edfff;
+  font-size: 0.82rem;
+}
+.quiz-page .pos-select-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: #c8e0f0;
+}
+.quiz-page .pos-select-label select {
+  background: #102238;
+  border: 1px solid rgba(0, 229, 255, 0.4);
+  color: #e2f4ff;
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: 0.8rem;
+}
+.quiz-page .pos-scale-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.quiz-page .scale-label {
+  font-size: 0.8rem;
+  color: #90caf9;
+}
+.quiz-page .scale-btn {
+  background: rgba(0, 229, 255, 0.15);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  color: #9fefff;
+  border-radius: 4px;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 0.85rem;
+  transition: all 0.2s;
+}
+.quiz-page .scale-btn:hover {
+  background: rgba(0, 229, 255, 0.35);
+  color: #fff;
+}
+.quiz-page .scale-val {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  color: #00e5ff;
+  font-weight: 600;
+  font-size: 0.82rem;
+  min-width: 38px;
+  text-align: center;
+}
+.quiz-page .pos-coords {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  color: #00e5ff;
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+.quiz-page .pos-reset-btn {
+  background: rgba(0, 229, 255, 0.15);
+  color: #9fefff;
+  border: 1px solid rgba(0, 229, 255, 0.4);
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.quiz-page .pos-reset-btn:hover {
+  background: rgba(0, 229, 255, 0.3);
+  color: #fff;
+}
+.quiz-page .pos-reset-btn.danger {
+  background: rgba(255, 82, 82, 0.15);
+  color: #ff9e9e;
+  border: 1px solid rgba(255, 82, 82, 0.4);
+}
+.quiz-page .pos-reset-btn.danger:hover {
+  background: rgba(255, 82, 82, 0.3);
+  color: #fff;
+}
+
+/* Draggable Blocks */
+.quiz-page .poem-content-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.quiz-page .draggable-block {
+  cursor: grab;
+  transition: outline 0.15s, box-shadow 0.15s;
+  outline: 1.5px dashed transparent;
+  transform-origin: center center;
+  user-select: none;
+}
+.quiz-page .draggable-block:hover {
+  outline: 1.5px dashed rgba(0, 229, 255, 0.5);
+}
+.quiz-page .draggable-block.is-active {
+  outline: 2px solid #00e5ff !important;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.4);
+}
+.quiz-page .draggable-block.is-dragging {
+  cursor: grabbing !important;
+}
+
+.quiz-page .chinese-preview-frame {
+  background: transparent;
+  border: 2px solid var(--cell-border);
+  outline: 1px solid var(--cell-line);
+  outline-offset: -5px;
+  border-radius: 12px;
+  padding: 24px 20px 18px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  min-height: 520px;
+}
+
+.quiz-page .preview-poem-badge {
+  text-align: center;
+  margin: 0 auto 16px;
+  padding: 5px 28px;
+  background: rgba(4, 18, 30, 0.78);
+  border: 1.5px solid var(--cell-border);
+  border-radius: 6px;
+  display: inline-block;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  position: relative;
+}
+.quiz-page .preview-poem-badge::before,
+.quiz-page .preview-poem-badge::after {
+  content: "◆";
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 8px;
+  color: var(--cell-border);
+}
+.quiz-page .preview-poem-badge::before { left: 10px; }
+.quiz-page .preview-poem-badge::after { right: 10px; }
+
+.quiz-page .preview-poem-badge .badge-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-family: "KaiTi", "STKaiti", serif;
+  color: #fff;
+  letter-spacing: 0.12em;
+}
+.quiz-page .preview-poem-badge .badge-author {
+  display: block;
+  font-size: 0.85rem;
+  color: #8edfff;
+  margin-top: 3px;
+  font-family: "KaiTi", "STKaiti", serif;
+  letter-spacing: 0.05em;
+}
+
+.quiz-page .preview-poem-grid-wrap {
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.4rem;
-  color: rgba(220, 220, 230, 0.55);
+  width: 100%;
+  margin: auto 0;
+}
+
+.quiz-page .preview-poem-grid {
+  display: grid;
+  justify-content: center;
+  margin: 0 auto;
+}
+.quiz-page .preview-poem-grid.cols-5 {
+  grid-template-columns: repeat(5, minmax(46px, 60px));
+  gap: 8px;
+}
+.quiz-page .preview-poem-grid.cols-7 {
+  grid-template-columns: repeat(7, minmax(36px, 48px));
+  gap: 6px;
+}
+
+.quiz-page .preview-poem-card {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px dashed var(--cell-line);
+  margin-bottom: 12px;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+}
+.quiz-page .preview-poem-card:last-child {
+  margin-bottom: 0;
+}
+
+.quiz-page .preview-section-badge {
+  text-align: center;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--cell-border);
+  margin: 0 auto 10px;
+  font-family: "KaiTi", "STKaiti", serif;
+  letter-spacing: 0.15em;
+  background: rgba(4, 18, 30, 0.75);
+  padding: 3px 18px;
+  border-radius: 4px;
+  border: 1px solid var(--cell-line);
+  display: inline-block;
+}
+.quiz-page .preview-poem-footer {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: #e2f1ff;
+  margin: 14px auto 0;
+  padding: 8px 6px 0;
+  border-top: 1px dashed var(--cell-line);
+  font-family: "KaiTi", "STKaiti", serif;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  box-sizing: border-box;
+}
+
+.quiz-page .zitie-cell {
+  position: relative;
+  aspect-ratio: 1;
+  border: 1.2px solid var(--cell-border);
+  background: rgba(0, 0, 0, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.45rem;
+  color: rgba(220, 220, 230, 0.85);
   font-family: "KaiTi", "STKaiti", "SimSun", serif;
+  overflow: hidden;
+}
+.quiz-page .has-bg .zitie-cell {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.quiz-page .template-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.2rem;
+}
+
+.quiz-page .tpl-btn {
+  background: rgba(0, 35, 55, 0.7);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  color: #9fefff;
+  border-radius: 8px;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.quiz-page .tpl-btn:hover {
+  background: rgba(0, 229, 255, 0.2);
+  border-color: #00e5ff;
+  color: #fff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 229, 255, 0.2);
+}
+
+.quiz-page .zitie-cell.grid-line {
+  border-left: 0.5px solid var(--cell-line);
+  border-right: 0.5px solid var(--cell-line);
+  border-top: 1.2px solid var(--cell-border);
+  border-bottom: 1.2px solid var(--cell-border);
+}
+
+.quiz-page .zitie-cell.grid-pinyin {
+  align-items: flex-end;
+  padding-bottom: 2%;
+}
+
+.quiz-page .zitie-cell.grid-pinyin .zitie-char {
+  font-size: 1.05rem;
+  margin-bottom: 2%;
+}
+
+.quiz-page .zitie-cell.grid-pinyin .zitie-stroke-svg {
+  top: 28%;
+  bottom: 4%;
+  height: 68%;
+  inset: unset;
+  width: 72%;
+  left: 14%;
+}
+
+.quiz-page .zitie-cell .grid-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: var(--cell-line);
+}
+
+.quiz-page .zitie-cell .zitie-char {
+  font-size: 1.4rem;
+  z-index: 1;
+  user-select: none;
+}
+.quiz-page .zitie-cell .zitie-char.ref {
+  color: var(--font-color, #ffffff);
+  font-weight: 700;
+  font-size: 1.45rem;
+}
+.quiz-page .zitie-cell .zitie-char.trace {
+  color: var(--font-color, #ffffff);
+  opacity: 0.45;
+}
+
+.quiz-page .zitie-cell .zitie-stroke-svg {
+  position: absolute;
+  inset: 7%;
+  width: 86%;
+  height: 86%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.quiz-page .zitie-cell .zitie-step {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  font-size: 0.65rem;
+  color: #ff5252;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  z-index: 2;
+  background: rgba(0, 0, 0, 0.4);
+  padding: 0 2px;
+  border-radius: 2px;
 }
 
 .quiz-page .font-select {
@@ -328,7 +726,7 @@
 .quiz-page .preview-modal {
   position: fixed;
   inset: 0;
-  background: rgba(0, 8, 16, 0.72);
+  background: rgba(0, 8, 16, 0.75);
   z-index: 1000;
   display: flex;
   align-items: center;
@@ -337,12 +735,12 @@
 }
 
 .quiz-page .preview-dialog {
-  width: min(920px, 96vw);
-  height: min(90vh, 1000px);
+  width: min(960px, 96vw);
+  height: min(92vh, 1050px);
   background: #0a1624;
   border: 1px solid rgba(0, 229, 255, 0.35);
   border-radius: 14px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -352,14 +750,40 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.75rem 1rem;
+  padding: 0.75rem 1.2rem;
   border-bottom: 1px solid rgba(0, 229, 255, 0.2);
   color: #e8fbff;
+  background: #0d1e32;
+}
+
+.quiz-page .preview-tabs {
+  display: flex;
+  gap: 0.4rem;
+  background: rgba(0, 0, 0, 0.3);
+  padding: 3px;
+  border-radius: 8px;
+}
+.quiz-page .preview-tabs button {
+  background: transparent;
+  border: 0;
+  color: #8edfff;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+.quiz-page .preview-tabs button.active {
+  background: #00e5ff;
+  color: #042;
+  font-weight: 700;
 }
 
 .quiz-page .preview-toolbar-actions {
   display: flex;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.6rem;
 }
 
 .quiz-page .preview-frame {
@@ -367,23 +791,4 @@
   width: 100%;
   border: 0;
   background: #fff;
-}
-
-.quiz-page .zitie-cell {
-  position: relative;
-}
-.quiz-page .zitie-cell .zitie-char {
-  font-size: 1.35rem;
-}
-.quiz-page .zitie-cell.stroke-step .zitie-char {
-  opacity: 0.35;
-  font-size: 1.1rem;
-}
-.quiz-page .zitie-cell .zitie-step {
-  position: absolute;
-  right: 3px;
-  bottom: 2px;
-  font-size: 0.65rem;
-  color: #ff8a80;
-  font-family: ui-monospace, monospace;
 }
