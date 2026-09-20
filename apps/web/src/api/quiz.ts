@@ -15,6 +15,7 @@ export interface Catalog {
       label: string
       grades: string[]
       default_count: number
+      category?: string
       ui?: string
     }[]
   >
@@ -88,6 +89,8 @@ export async function generateQuiz(body: {
   poem_title?: string
   poem_author?: string
   layout_mode?: string
+  layout_format?: string
+  fill_page?: string
   bg_style?: string
   font_color?: string
   font_size_scale?: number

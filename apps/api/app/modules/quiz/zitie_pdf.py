@@ -754,7 +754,12 @@ def build_zitie_pdf(
                     effective_font_size = cur_cell * clamped_font_scale
                     baseline_y = cy - (effective_font_size * 0.35)
 
-                if st_mode == "stroke" and ch:
+                if step_raw == "ref" and ch:
+                    # 范字：深色标准字（如双字临摹第1、6列，单字整行第1列）
+                    c.setFillColor(primary_font_color)
+                    c.setFont(font, effective_font_size)
+                    c.drawCentredString(cx, baseline_y, ch)
+                elif st_mode == "stroke" and ch:
                     ok = _draw_strokes(c, char_x, char_y, char_size, ch, cell_info.get("step"), scale=clamped_font_scale)
                     if not ok:
                         c.setFillColor(trace_font_color)
@@ -763,19 +768,10 @@ def build_zitie_pdf(
                         c.setFillColor(colors.Color(0.75, 0.4, 0.4))
                         c.setFont("Helvetica", max(6, char_size * 0.1))
                         c.drawCentredString(cx, char_y + 4, "no stroke")
-                elif st_mode == "copy":
-                    if step_raw == "ref" and ch:
-                        # 范字：深色标准字
-                        c.setFillColor(primary_font_color)
-                        c.setFont(font, effective_font_size)
-                        c.drawCentredString(cx, baseline_y, ch)
-                    elif step_raw == "trace" and ch:
-                        # 描红：浅灰字
-                        c.setFillColor(trace_font_color)
-                        c.setFont(font, effective_font_size)
-                        c.drawCentredString(cx, baseline_y, ch)
-                    # blank: 不绘制字
-                elif st_mode == "trace" and ch and cell_info.get("trace"):
+                elif step_raw == "blank":
+                    pass  # 空白练字格不绘制范字
+                elif (step_raw == "trace" or st_mode == "trace") and ch and cell_info.get("trace"):
+                    # 描红字：浅灰标准字
                     c.setFillColor(trace_font_color)
                     c.setFont(font, effective_font_size)
                     c.drawCentredString(cx, baseline_y, ch)

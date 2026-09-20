@@ -443,7 +443,9 @@ def _render_zitie_print_html(
         step = cell["step"]
         total = cell["total"]
 
-        if st == "stroke" and ch:
+        if step_raw == "ref" and ch:
+            return f'<span class="char ref">{ch}</span>'
+        elif st == "stroke" and ch:
             sd = stroke_cache.get(ch)
             if sd and sd.get("strokes") and step:
                 strokes = sd["strokes"]
@@ -462,13 +464,9 @@ def _render_zitie_print_html(
                 return f'<svg class="stroke-svg" viewBox="0 0 1024 1024"><g transform="scale(1, -1) translate(0, -900)">{inner}</g></svg>{badge}'
             else:
                 return f'<span class="char trace">{ch}</span>'
-        elif st == "copy":
-            if step_raw == "ref" and ch:
-                return f'<span class="char ref">{ch}</span>'
-            elif step_raw == "trace" and ch:
-                return f'<span class="char trace">{ch}</span>'
+        elif step_raw == "blank":
             return ''
-        elif st == "trace" and ch:
+        elif (step_raw == "trace" or st == "trace") and ch:
             return f'<span class="char trace">{ch}</span>'
         return ''
 

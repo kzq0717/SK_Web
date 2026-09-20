@@ -33,6 +33,8 @@ class QuizGenerateRequest(BaseModel):
     poem_title: Optional[str] = Field(None, description="诗词标题（如《悯农》）")
     poem_author: Optional[str] = Field(None, description="朝代与作者（如 [唐] 李绅）")
     layout_mode: Optional[str] = Field("normal", description="排版模式: normal|poem_5|poem_7|poem_copy")
+    layout_format: Optional[str] = Field("free", description="排版格式: free(自由连续) | dual_char(双字临摹·第1/6列示范) | single_char(单字整行) | word_group(词语临摹)")
+    fill_page: Optional[str] = Field("none", description="A4整页填满: none(不填满) | repeat(循环练习铺满整页) | blank(空白格补齐整页)")
     bg_style: Optional[str] = Field("none", description="背景风格: none|spring_willow|green_mountain|ink_paper")
 
     @field_validator("trace", mode="before")
