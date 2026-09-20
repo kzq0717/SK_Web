@@ -9,6 +9,7 @@ from app.db.session import engine, Base
 from app.modules.convert.router import router as convert_router
 from app.modules.translate.router import router as translate_router
 from app.modules.quiz.router import router as quiz_router
+from app.modules.ai.router import router as ai_router
 from app.modules.convert import models as convert_models  # noqa: F401
 from app.modules.translate import models as translate_models  # noqa: F401
 from app.modules.quiz import models as quiz_models  # noqa: F401
@@ -45,6 +46,7 @@ app.add_middleware(
 app.include_router(convert_router, prefix=settings.API_PREFIX)
 app.include_router(translate_router, prefix=settings.API_PREFIX)
 app.include_router(quiz_router, prefix=settings.API_PREFIX)
+app.include_router(ai_router, prefix=settings.API_PREFIX)
 
 
 @app.get("/health")

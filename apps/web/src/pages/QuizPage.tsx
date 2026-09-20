@@ -55,6 +55,39 @@ export default function QuizPage() {
   const [customApiKey, setCustomApiKey] = useState(() => localStorage.getItem('sk_llm_api_key') || '')
   const [customBaseUrl, setCustomBaseUrl] = useState(() => localStorage.getItem('sk_llm_base_url') || '')
   const [customModel, setCustomModel] = useState(() => localStorage.getItem('sk_llm_model') || '')
+
+  useEffect(() => {
+    const handleAiApply = (e: any) => {
+      const detail = e.detail
+      if (!detail) return
+      if (detail.type === 'fill_zitie') {
+        setSubject('chinese')
+        setSkillCode('zitie')
+        setZitieContent(detail.content)
+        setActiveZitieTab('source')
+        showToast('✨ 已成功将 AI 推荐词汇填入字帖！')
+      } else if (detail.type === 'fill_math') {
+        setSubject('math')
+        showToast('🧮 已接收 AI 数学题目提示！')
+      }
+    }
+
+    const handleConfigChange = (e: any) => {
+      if (e.detail) {
+        setCustomApiKey(e.detail.apiKey || '')
+        setCustomBaseUrl(e.detail.baseUrl || '')
+        setCustomModel(e.detail.model || '')
+      }
+    }
+
+    window.addEventListener('sk-ai-apply', handleAiApply)
+    window.addEventListener('sk-ai-config-changed', handleConfigChange)
+
+    return () => {
+      window.removeEventListener('sk-ai-apply', handleAiApply)
+      window.removeEventListener('sk-ai-config-changed', handleConfigChange)
+    }
+  }, [])
   const [copyReps, setCopyReps] = useState(5)
   const [ignorePunctuation, setIgnorePunctuation] = useState(true)
   const [strokeMap, setStrokeMap] = useState<Record<string, StrokeData | null>>({})
@@ -614,6 +647,21 @@ export default function QuizPage() {
                     </button>
                   )
                 })}
+                <button
+                  type="button"
+                  className="chip sm"
+                  style={{
+                    marginLeft: 'auto',
+                    background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(168, 85, 247, 0.15))',
+                    border: '1px solid rgba(129, 140, 248, 0.4)',
+                    color: '#818cf8',
+                    fontWeight: 600,
+                  }}
+                  onClick={() => window.dispatchEvent(new CustomEvent('sk-ai-open'))}
+                  title="唤起 AI 智脑助手，提供数学出题与教学建议"
+                >
+                  ✨ 询问 AI 智脑出题
+                </button>
               </div>
             </div>
 
@@ -859,10 +907,31 @@ export default function QuizPage() {
                     <button
                       type="button"
                       className="ai-config-btn"
-                      onClick={() => setAiModalOpen(true)}
-                      title="配置大模型 API Key / Base URL / 模型"
+                      onClick={() => window.dispatchEvent(new CustomEvent('sk-ai-open-settings'))}
+                      title="配置全局大模型 API Key / Base URL / 模型"
                     >
                       ⚙️
+                    </button>
+                    <button
+                      type="button"
+                      className="ai-chat-btn"
+                      style={{
+                        padding: '6px 14px',
+                        borderRadius: '8px',
+                        border: '1px solid rgba(99, 102, 241, 0.3)',
+                        background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(168, 85, 247, 0.12))',
+                        color: '#6366f1',
+                        fontSize: '13px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                      onClick={() => window.dispatchEvent(new CustomEvent('sk-ai-open'))}
+                      title="打开全站通用 AI 智脑对话抽屉"
+                    >
+                      🤖 打开 AI 对话
                     </button>
                   </div>
 
