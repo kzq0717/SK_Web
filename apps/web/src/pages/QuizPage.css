@@ -1156,9 +1156,16 @@
 /* Zitie 3 Big Categories Navigation */
 .quiz-page .zitie-cat-nav {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin: 14px 0 10px;
+  width: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 768px) {
+  .quiz-page .zitie-cat-nav {
+    grid-template-columns: 1fr;
+  }
 }
 .quiz-page .zcat-btn {
   background: rgba(0, 20, 36, 0.7);
@@ -1172,6 +1179,8 @@
   text-align: left;
   transition: all 0.2s ease;
   color: #c8f6ff;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .quiz-page .zcat-btn:hover {
   border-color: rgba(0, 229, 255, 0.6);
@@ -1186,16 +1195,21 @@
 .quiz-page .zcat-icon {
   font-size: 1.5rem;
   line-height: 1;
+  flex-shrink: 0;
 }
 .quiz-page .zcat-text {
   display: flex;
   flex-direction: column;
   gap: 3px;
   overflow: hidden;
+  min-width: 0;
+  flex: 1;
 }
 .quiz-page .zcat-text strong {
   font-size: 0.95rem;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .quiz-page .zcat-text span {
   font-size: 0.75rem;
@@ -1203,6 +1217,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  display: block;
 }
 
 /* Zitie Section Box */
@@ -1215,6 +1230,37 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+.quiz-page .zitie-section-box .field-row {
+  margin-bottom: 0.5rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+.quiz-page .zitie-section-box .field-row.inline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.quiz-page .zitie-section-box .field-row.inline > div {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.quiz-page .zitie-section-box .field-row.inline select,
+.quiz-page .zitie-section-box .field-row.inline input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+}
+.quiz-page .zitie-section-box .font-select {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .quiz-page .zsec-header {
   display: flex;

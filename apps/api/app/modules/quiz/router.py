@@ -92,6 +92,10 @@ def generate(body: QuizGenerateRequest, db: Session = Depends(get_db)):
             poem_author=getattr(body, "poem_author", None),
             layout_mode=getattr(body, "layout_mode", None),
             bg_style=getattr(body, "bg_style", None),
+            font_color=getattr(body, "font_color", None),
+            font_size_scale=getattr(body, "font_size_scale", None),
+            layout_format=getattr(body, "layout_format", None) or "free",
+            fill_page=getattr(body, "fill_page", None) or "none",
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
