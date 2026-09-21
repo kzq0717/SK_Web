@@ -1,10 +1,13 @@
 import { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import AIAssistant from './AIAssistant'
+import AuthModal from './AuthModal'
+import { useAuth } from '../context/AuthContext'
 import './Layout.css'
 
 export default function Layout({ children }: { children: ReactNode }) {
   const loc = useLocation()
+  const { isLoggedIn, user, openLoginModal, logout } = useAuth()
 
   return (
     <div className="layout">
@@ -29,6 +32,9 @@ export default function Layout({ children }: { children: ReactNode }) {
           <Link to="/solver" className={loc.pathname.startsWith('/solver') ? 'active' : ''}>
             智能解题
           </Link>
+          <Link to="/community" className={loc.pathname.startsWith('/community') ? 'active' : ''}>
+            家长社区
+          </Link>
         </nav>
         <div className="header-actions">
           <button
@@ -41,6 +47,24 @@ export default function Layout({ children }: { children: ReactNode }) {
             <span className="ai-btn-text">AI 智脑</span>
             <span className="ai-btn-dot" />
           </button>
+
+          {isLoggedIn && user ? (
+            <div className="header-user-badge">
+              <img src={user.avatar_url} alt={user.nickname} className="header-user-avatar" />
+              <div className="header-user-info">
+                <span className="header-user-name">{user.nickname}</span>
+                <span className="header-user-tag">{user.role_tag}</span>
+              </div>
+              <button type="button" className="btn-logout" onClick={logout} title="退出当前账号">
+                退出
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="header-login-btn" onClick={openLoginModal}>
+              👤 登录 / 注册
+            </button>
+          )}
+
           <div className="header-status">
             <span className="status-dot" />
             <span>系统在线</span>
@@ -49,6 +73,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       </header>
       <main className="main">{children}</main>
       <AIAssistant />
+      <AuthModal />
     </div>
   )
 }
