@@ -12,12 +12,12 @@ export default function App() {
     <AuthProvider>
       <Layout>
         <Routes>
-          <Route path="/" element={<Navigate to="/convert" replace />} />
+          <Route path="/" element={<Navigate to="/quiz" replace />} />
+          <Route path="/quiz" element={<QuizPage />} />
+          <Route path="/community" element={<CommunityPage />} />
+          <Route path="/solver" element={<SolverPage />} />
           <Route path="/convert" element={<ConvertPage />} />
           <Route path="/translate" element={<TranslatePage />} />
-          <Route path="/quiz" element={<QuizPage />} />
-          <Route path="/solver" element={<SolverPage />} />
-          <Route path="/community" element={<CommunityPage />} />
         </Routes>
       </Layout>
     </AuthProvider>

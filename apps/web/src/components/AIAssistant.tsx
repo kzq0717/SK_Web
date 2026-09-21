@@ -33,19 +33,22 @@ export default function AIAssistant() {
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   // 判定当前页面上下文
-  const currentContext: 'solver' | 'quiz' | 'translate' | 'convert' | 'general' = location.pathname.startsWith('/solver')
+  const currentContext: 'solver' | 'quiz' | 'translate' | 'convert' | 'community' | 'general' = location.pathname.startsWith('/solver')
     ? 'solver'
-    : location.pathname.startsWith('/quiz')
+    : location.pathname === '/' || location.pathname.startsWith('/quiz')
       ? 'quiz'
-      : location.pathname.startsWith('/translate')
-        ? 'translate'
-        : location.pathname.startsWith('/convert')
-          ? 'convert'
-          : 'general'
+      : location.pathname.startsWith('/community')
+        ? 'community'
+        : location.pathname.startsWith('/translate')
+          ? 'translate'
+          : location.pathname.startsWith('/convert')
+            ? 'convert'
+            : 'general'
 
   const contextLabel = {
     solver: '智能解题 (试卷切题 · 逐题精讲 · 答疑追问)',
-    quiz: '题目练习 (数学口算 · 语文字帖)',
+    quiz: '题目练习 (数学口算 · 趣味探险字帖)',
+    community: '家长伴学社区 (经验交流 · 字帖好题分享 · 育儿减压)',
     translate: '智能文档翻译 (原版式翻译)',
     convert: '高效文件转换 (PDF/Word/OCR)',
     general: '全站通用服务',
@@ -59,10 +62,16 @@ export default function AIAssistant() {
       '🧮 错题如何一键生成变式巩固练习卷',
     ],
     quiz: [
+      '🚀 推荐适合低年级孩子的趣味探险词语',
       '🧮 出10道小学二年级乘除法口算',
       '🌸 推荐8个描写春天的成语并填入字帖',
       '📜 推荐李白经典的五言思乡古诗',
-      '💡 出5道100以内加减混合实际应用题',
+    ],
+    community: [
+      '💡 如何培养孩子的专注力与抗挫力',
+      '🧸 孩子写作业磨蹭拖拉，有哪些科学心理学引导技巧',
+      '📝 如何挑选最适合低年级孩子的字帖排版',
+      '🤝 辅导作业情绪紧绷时，如何做好情绪急救',
     ],
     translate: [
       '🌐 专业商务英文翻译润色建议',
@@ -75,9 +84,9 @@ export default function AIAssistant() {
       '🛠️ 大文件压缩与格式兼容指南',
     ],
     general: [
-      '✨ 介绍 SK Platform 核心功能',
+      '✨ 介绍 SK 智学伴跑平台核心功能',
+      '🚀 如何生成航天主题探险字帖',
       '🧮 如何生成小学口算练习卷',
-      '📝 如何生成带背景的水墨字帖',
     ],
   }[currentContext]
 
@@ -314,6 +323,61 @@ export default function AIAssistant() {
                   {p}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* 家长辅导急救舱 · 情绪降温与沟通指南 */}
+          <div className="sk-ai-calming-pod">
+            <div className="calming-pod-head">
+              <span className="calming-pod-icon">🩺</span>
+              <span className="calming-pod-title">家长辅导急救舱 · 情绪降温指南</span>
+              <span className="calming-pod-tag">科学育儿 · 亲子减压</span>
+            </div>
+            <div className="calming-pod-chips">
+              <button
+                type="button"
+                className="calming-chip fire"
+                onClick={() =>
+                  handleSend(
+                    '🔥【急救求助】我辅导作业快要发火失控了！请先帮我做30秒心理情绪降温，并教我3句能马上说给孩子的“教练式替代话术”，避免亲子爆发争吵。',
+                  )
+                }
+              >
+                🔥 快要发火了·降温急救
+              </button>
+              <button
+                type="button"
+                className="calming-chip focus"
+                onClick={() =>
+                  handleSend(
+                    '🧸【内驱力引导】孩子写作业磨蹭拖拉、注意力总在玩橡皮或发呆。请从儿童大脑发育特点出发，教我2个立竿见影的“番茄钟微小启动法”。',
+                  )
+                }
+              >
+                🧸 磨蹭拖拉·微启动法
+              </button>
+              <button
+                type="button"
+                className="calming-chip metaphor"
+                onClick={() =>
+                  handleSend(
+                    '💡【具象化拆解】这道题我讲了三遍孩子还是两眼放空。请教我如何用生活中的好玩具象比喻（如切蛋糕/分糖果/小汽车超车）帮孩子瞬间搞懂抽象原理。',
+                  )
+                }
+              >
+                💡 讲三遍不懂·生活比喻
+              </button>
+              <button
+                type="button"
+                className="calming-chip praise"
+                onClick={() =>
+                  handleSend(
+                    '🌟【成长型思维】我想表扬孩子今天的努力，但不想只说苍白空洞的“你真聪明”。请教我5句能激发孩子长久内驱力的高段位夸奖话术。',
+                  )
+                }
+              >
+                🌟 怎么夸孩子更有内驱力
+              </button>
             </div>
           </div>
 

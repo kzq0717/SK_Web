@@ -254,6 +254,111 @@
   transform: translateY(-1px);
 }
 
+/* 家长辅导急救舱 · 情绪降温指南 */
+.sk-ai-calming-pod {
+  margin: 8px 12px 0;
+  padding: 9px 12px;
+  background: linear-gradient(135deg, rgba(255, 107, 107, 0.1), rgba(124, 77, 255, 0.12));
+  border: 1px solid rgba(255, 120, 120, 0.35);
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+.calming-pod-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.calming-pod-icon {
+  font-size: 1rem;
+}
+
+.calming-pod-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #ffd6d6;
+  letter-spacing: 0.02em;
+}
+
+.calming-pod-tag {
+  font-size: 0.65rem;
+  color: #ffb4b4;
+  background: rgba(255, 90, 90, 0.18);
+  border: 1px solid rgba(255, 90, 90, 0.35);
+  border-radius: 999px;
+  padding: 1px 6px;
+  margin-left: auto;
+}
+
+.calming-pod-chips {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.calming-chip {
+  padding: 5px 8px;
+  font-size: 0.73rem;
+  text-align: left;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 0.18s ease;
+  border: 1px solid transparent;
+}
+
+.calming-chip.fire {
+  background: rgba(255, 77, 77, 0.15);
+  border-color: rgba(255, 77, 77, 0.35);
+  color: #ffcece;
+}
+.calming-chip.fire:hover {
+  background: rgba(255, 77, 77, 0.3);
+  border-color: #ff5252;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.calming-chip.focus {
+  background: rgba(255, 171, 0, 0.15);
+  border-color: rgba(255, 171, 0, 0.35);
+  color: #ffe8b3;
+}
+.calming-chip.focus:hover {
+  background: rgba(255, 171, 0, 0.3);
+  border-color: #ffab00;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.calming-chip.metaphor {
+  background: rgba(0, 229, 255, 0.14);
+  border-color: rgba(0, 229, 255, 0.35);
+  color: #d1f8ff;
+}
+.calming-chip.metaphor:hover {
+  background: rgba(0, 229, 255, 0.28);
+  border-color: #00e5ff;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.calming-chip.praise {
+  background: rgba(179, 136, 255, 0.15);
+  border-color: rgba(179, 136, 255, 0.35);
+  color: #ede2ff;
+}
+.calming-chip.praise:hover {
+  background: rgba(179, 136, 255, 0.3);
+  border-color: #b388ff;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
 /* 消息流区域 */
 .sk-ai-messages {
   flex: 1;

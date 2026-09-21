@@ -1,4 +1,4 @@
-import { ReactNode } from 'react'
+import { ReactNode, useState, useRef, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import AIAssistant from './AIAssistant'
 import AuthModal from './AuthModal'
@@ -8,33 +8,87 @@ import './Layout.css'
 export default function Layout({ children }: { children: ReactNode }) {
   const loc = useLocation()
   const { isLoggedIn, user, openLoginModal, logout } = useAuth()
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const dropdownRef = useRef<HTMLDivElement>(null)
+
+  // 监听点击外部关闭下拉框
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setToolsOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const isQuizActive = loc.pathname === '/' || loc.pathname.startsWith('/quiz')
+  const isCommunityActive = loc.pathname.startsWith('/community')
+  const isSolverActive = loc.pathname.startsWith('/solver')
+  const isToolsActive = loc.pathname.startsWith('/convert') || loc.pathname.startsWith('/translate')
 
   return (
     <div className="layout">
       <header className="header">
-        <div className="logo">
+        <Link to="/" className="logo">
           <span className="logo-icon">⬡</span>
           <span className="logo-text">
             <span className="logo-main">SK</span>
-            <span className="logo-sub"> PLATFORM</span>
+            <span className="logo-sub"> 智学伴跑</span>
           </span>
-        </div>
+        </Link>
         <nav className="nav">
-          <Link to="/convert" className={loc.pathname.startsWith('/convert') ? 'active' : ''}>
-            文件转换
+          <Link to="/quiz" className={isQuizActive ? 'active' : ''}>
+            ✍️ 题目练习
           </Link>
-          <Link to="/translate" className={loc.pathname.startsWith('/translate') ? 'active' : ''}>
-            文档翻译
+          <Link to="/community" className={isCommunityActive ? 'active' : ''}>
+            💬 家长社区
           </Link>
-          <Link to="/quiz" className={loc.pathname.startsWith('/quiz') ? 'active' : ''}>
-            题目练习
+          <Link to="/solver" className={isSolverActive ? 'active' : ''}>
+            ⚡ 智能解题
           </Link>
-          <Link to="/solver" className={loc.pathname.startsWith('/solver') ? 'active' : ''}>
-            智能解题
-          </Link>
-          <Link to="/community" className={loc.pathname.startsWith('/community') ? 'active' : ''}>
-            家长社区
-          </Link>
+
+          {/* 独立实用工具下拉模块 */}
+          <div
+            className={`nav-dropdown ${isToolsActive ? 'active' : ''}`}
+            ref={dropdownRef}
+            onMouseEnter={() => setToolsOpen(true)}
+            onMouseLeave={() => setToolsOpen(false)}
+          >
+            <button
+              type="button"
+              className={`nav-dropdown-btn ${isToolsActive ? 'active' : ''} ${toolsOpen ? 'open' : ''}`}
+              onClick={() => setToolsOpen((prev) => !prev)}
+            >
+              <span>🛠️ 实用工具</span>
+              <span className={`dropdown-arrow ${toolsOpen ? 'up' : ''}`}>▾</span>
+            </button>
+
+            {toolsOpen && (
+              <div className="nav-dropdown-menu" onClick={() => setToolsOpen(false)}>
+                <Link
+                  to="/convert"
+                  className={`dropdown-item ${loc.pathname.startsWith('/convert') ? 'active' : ''}`}
+                >
+                  <span className="dropdown-item-icon">📄</span>
+                  <div className="dropdown-item-info">
+                    <span className="dropdown-item-title">文件转换</span>
+                    <span className="dropdown-item-desc">PDF / Word / 格式处理与排版提取</span>
+                  </div>
+                </Link>
+                <Link
+                  to="/translate"
+                  className={`dropdown-item ${loc.pathname.startsWith('/translate') ? 'active' : ''}`}
+                >
+                  <span className="dropdown-item-icon">🌐</span>
+                  <div className="dropdown-item-info">
+                    <span className="dropdown-item-title">文档翻译</span>
+                    <span className="dropdown-item-desc">双语对比 / 原版式还原与翻译</span>
+                  </div>
+                </Link>
+              </div>
+            )}
+          </div>
         </nav>
         <div className="header-actions">
           <button

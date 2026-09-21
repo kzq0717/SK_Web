@@ -18,7 +18,7 @@ export interface SuggestedAction {
 
 export interface AIChatRequest {
   messages: AIChatMessage[]
-  page_context?: 'solver' | 'quiz' | 'translate' | 'convert' | 'general'
+  page_context?: 'solver' | 'quiz' | 'translate' | 'convert' | 'community' | 'general'
   api_key?: string
   base_url?: string
   model?: string

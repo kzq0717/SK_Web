@@ -303,6 +303,59 @@ export default function QuizPage() {
     }
   }
 
+  const applyAdventureTheme = (theme: 'space' | 'dinosaur' | 'detective' | 'nature' | 'future_ai') => {
+    setLayoutConfig(initialLayoutConfig)
+    setActiveBlock('all')
+    setLayoutFormat('dual_char')
+    setFillPage('repeat')
+    setCopyReps(5)
+    setCellsPerRow(10)
+    setIgnorePunctuation(true)
+    setLayoutMode('normal')
+
+    if (theme === 'space') {
+      setGridType('mi')
+      setZitieStyle('trace')
+      setBgStyle('ink_paper')
+      setPoemTitle('🚀 少年航天员·星际特训字帖')
+      setPoemAuthor('【任务简报】探索未知星系与空间站')
+      setZitieContent('空间站 推进器 引力波 宇航员 火箭 轨道 舱外 行星 银河 探索 晨曦 星云')
+      showToast('✨ 已开启【航天星际探险】特训字帖！点燃少年太空梦想！')
+    } else if (theme === 'dinosaur') {
+      setGridType('tian')
+      setZitieStyle('trace')
+      setBgStyle('green_mountain')
+      setPoemTitle('🦖 侏罗纪化石考古探险记')
+      setPoemAuthor('【探险日记】古生物化石与森林猎手')
+      setZitieContent('霸王龙 三角龙 剑龙 翼龙 迅猛龙 化石 侏罗纪 猎食 巨兽 丛林 遗迹 坚硬')
+      showToast('🦖 已载入【恐龙时代考古】字帖！带孩子穿越亿年时空！')
+    } else if (theme === 'detective') {
+      setGridType('mi')
+      setZitieStyle('trace')
+      setBgStyle('ink_paper')
+      setPoemTitle('🔍 少年福尔摩斯·推理密室手札')
+      setPoemAuthor('【解密线索】细致观察与严谨逻辑')
+      setZitieContent('蛛丝马迹 逻辑推理 显微镜 破案 解密 线索 密室 证据 观察 追查 智慧 真相')
+      showToast('🔍 已启动【少年大侦探】破案手札！培养敏锐观察力与专注力！')
+    } else if (theme === 'nature') {
+      setGridType('mi')
+      setZitieStyle('trace')
+      setBgStyle('spring_willow')
+      setPoemTitle('🍃 大自然精灵·森林探秘写生集')
+      setPoemAuthor('【植物日记】发现微小生命之美')
+      setZitieContent('银杏 松鼠 晨曦 萤火虫 森林 露珠 溪流 奇遇 嫩芽 盛开 蜜蜂 宁静 芬芳')
+      showToast('🍃 已就绪【神奇自然王国】写生字帖！感受万物生长的诗意！')
+    } else if (theme === 'future_ai') {
+      setGridType('fang')
+      setZitieStyle('trace')
+      setBgStyle('none')
+      setPoemTitle('⚡ 超级智能大脑·代码与星际图谱')
+      setPoemAuthor('【先锋创想】科技浪潮与未来工程师')
+      setZitieContent('智能 算法 量子 算力 微型 芯片 超级 大脑 传感器 飞船 探索 矩阵 联结 进化')
+      showToast('⚡ 已载入【未来人工智能】探险字帖！激发对前沿科技的好奇心！')
+    }
+  }
+
   useEffect(() => {
     fetchQuizCatalog()
       .then((c) => {
@@ -704,6 +757,72 @@ export default function QuizPage() {
 
         {isZitie && (
           <>
+            {/* 趣味探险主题字帖 - 激发孩子兴趣与内驱力 */}
+            <div className="field-row adventure-theme-box">
+              <div className="adv-header">
+                <span className="adv-badge">🔥 强烈推荐 · 点燃孩子内驱力</span>
+                <span className="adv-title">🚀 激发兴趣 · 趣味探险主题字帖</span>
+                <span className="adv-desc">告别死记硬背，将练字融入故事探险！一键填充主题词库与精选版式：</span>
+              </div>
+              <div className="adventure-presets">
+                <button
+                  type="button"
+                  className="adv-card adv-space"
+                  onClick={() => applyAdventureTheme('space')}
+                >
+                  <span className="adv-icon">🌌</span>
+                  <div className="adv-card-content">
+                    <strong className="adv-card-title">航天星际探险</strong>
+                    <span className="adv-card-desc">宇航员 · 空间站 · 引力波</span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="adv-card adv-dinosaur"
+                  onClick={() => applyAdventureTheme('dinosaur')}
+                >
+                  <span className="adv-icon">🦖</span>
+                  <div className="adv-card-content">
+                    <strong className="adv-card-title">远古恐龙时代</strong>
+                    <span className="adv-card-desc">霸王龙 · 化石 · 侏罗纪</span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="adv-card adv-detective"
+                  onClick={() => applyAdventureTheme('detective')}
+                >
+                  <span className="adv-icon">🔍</span>
+                  <div className="adv-card-content">
+                    <strong className="adv-card-title">少年大侦探</strong>
+                    <span className="adv-card-desc">蛛丝马迹 · 逻辑推理 · 破案</span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="adv-card adv-nature"
+                  onClick={() => applyAdventureTheme('nature')}
+                >
+                  <span className="adv-icon">🍃</span>
+                  <div className="adv-card-content">
+                    <strong className="adv-card-title">神奇自然王国</strong>
+                    <span className="adv-card-desc">银杏松鼠 · 萤火虫 · 露珠</span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="adv-card adv-ai"
+                  onClick={() => applyAdventureTheme('future_ai')}
+                >
+                  <span className="adv-icon">⚡</span>
+                  <div className="adv-card-content">
+                    <strong className="adv-card-title">未来人工智能</strong>
+                    <span className="adv-card-desc">超级算力 · 算法 · 芯片</span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
             <div className="field-row">
               <label>经典字帖模板（点击一键应用）</label>
               <div className="template-presets">
