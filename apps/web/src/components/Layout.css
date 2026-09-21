@@ -104,10 +104,10 @@
 
 .nav-dropdown-menu {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + 6px);
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(14, 20, 36, 0.95);
+  background: rgba(14, 20, 36, 0.96);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(0, 229, 255, 0.28);
@@ -120,6 +120,17 @@
   flex-direction: column;
   gap: 4px;
   animation: skDropdownPop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 鼠标移动安全保护桥梁（防止在移动过程中离开触发区域导致意外收回） */
+.nav-dropdown-menu::before {
+  content: '';
+  position: absolute;
+  top: -14px;
+  left: -10px;
+  right: -10px;
+  height: 16px;
+  background: transparent;
 }
 
 @keyframes skDropdownPop {

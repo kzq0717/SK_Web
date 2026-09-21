@@ -10,6 +10,24 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { isLoggedIn, user, openLoginModal, logout } = useAuth()
   const [toolsOpen, setToolsOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
+  const closeTimerRef = useRef<number | null>(null)
+
+  const handleMouseEnter = () => {
+    if (closeTimerRef.current) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    setToolsOpen(true)
+  }
+
+  const handleMouseLeave = () => {
+    if (closeTimerRef.current) {
+      window.clearTimeout(closeTimerRef.current)
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      setToolsOpen(false)
+    }, 200)
+  }
 
   // 监听点击外部关闭下拉框
   useEffect(() => {
@@ -19,7 +37,12 @@ export default function Layout({ children }: { children: ReactNode }) {
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      if (closeTimerRef.current) {
+        window.clearTimeout(closeTimerRef.current)
+      }
+    }
   }, [])
 
   const isQuizActive = loc.pathname === '/' || loc.pathname.startsWith('/quiz')
@@ -52,13 +75,19 @@ export default function Layout({ children }: { children: ReactNode }) {
           <div
             className={`nav-dropdown ${isToolsActive ? 'active' : ''}`}
             ref={dropdownRef}
-            onMouseEnter={() => setToolsOpen(true)}
-            onMouseLeave={() => setToolsOpen(false)}
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
           >
             <button
               type="button"
               className={`nav-dropdown-btn ${isToolsActive ? 'active' : ''} ${toolsOpen ? 'open' : ''}`}
-              onClick={() => setToolsOpen((prev) => !prev)}
+              onClick={() => {
+                if (closeTimerRef.current) {
+                  window.clearTimeout(closeTimerRef.current)
+                  closeTimerRef.current = null
+                }
+                setToolsOpen((prev) => !prev)
+              }}
             >
               <span>🛠️ 实用工具</span>
               <span className={`dropdown-arrow ${toolsOpen ? 'up' : ''}`}>▾</span>
