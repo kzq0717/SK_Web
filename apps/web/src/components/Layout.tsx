@@ -26,6 +26,9 @@ export default function Layout({ children }: { children: ReactNode }) {
           <Link to="/quiz" className={loc.pathname.startsWith('/quiz') ? 'active' : ''}>
             题目练习
           </Link>
+          <Link to="/solver" className={loc.pathname.startsWith('/solver') ? 'active' : ''}>
+            智能解题
+          </Link>
         </nav>
         <div className="header-actions">
           <button

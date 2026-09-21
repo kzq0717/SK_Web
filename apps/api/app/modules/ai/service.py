@@ -24,6 +24,11 @@ from app.modules.ai.schemas import (
     AITestConnectionRequest,
     AITestConnectionResponse,
     SuggestedAction,
+    HomeworkSolveRequest,
+    HomeworkSolveResponse,
+    ProblemItem,
+    ProblemRefineRequest,
+    ProblemRefineResponse,
 )
 
 SYSTEM_PROMPTS = {
@@ -56,6 +61,13 @@ SYSTEM_PROMPTS = {
 1. 指导用户如何将复杂 PDF 高保真转换为 Word、Excel、Markdown。
 2. 提供扫描件 OCR 高清识别与排版还原的实用技巧。
 3. 解答大文档压缩、格式兼容性与字体嵌入等技术疑问。""",
+
+    "solver": """你是一位精通全学科（中小学数学、语文、英语、物理、化学）教学与解题的顶级金牌导师。
+当前用户正在使用【智能解题】工作台。
+你的任务包括：
+1. 协助解答试卷作业中的疑难题目，提供多种解法（如代数法、几何辅助线、特殊值法）。
+2. 针对错题提供针对性剖析，帮助学生举一反三，掌握底层思维模型。
+3. 提供全键盘工作流（空格切题、/追问等）的高效使用指引。""",
 }
 
 
@@ -364,3 +376,402 @@ def test_connection(req: AITestConnectionRequest) -> AITestConnectionResponse:
             message=f"网络请求失败: {str(e)}",
             model=req.model,
         )
+
+
+# ---------------------------------------------------------------------------
+# 智能解题 (AI Homework Solver) 专用业务逻辑
+# ---------------------------------------------------------------------------
+
+HOMEWORK_STYLE_PROMPTS = {
+    "quick_check": """你是一位高效准确的作业批改专家。
+你的任务是：快速识别图片/文本中的所有作业题目，并给出简明的题号、原题还原与正确答案，无需冗长的分步推导。主要用于家长或老师极速核对作业。
+请严格输出标准 JSON 格式。""",
+
+    "detailed_step": """你是一位精通各学科教学的特级教师与奥数名师。
+你的任务是：仔细审阅试卷或练习册图片/文字中的每一道题目，进行高保真还原与极其详尽、条理分明的分步逻辑推导。
+包含：
+1. 原题重述（支持数学 LaTeX 符号，如 \\frac, \\times, \\sqrt 等）。
+2. 权威标准答案。
+3. 详尽步骤推导（分步说明为什么这么做）。
+4. 考点分析与解题关键。
+5. 易错点与避坑警示。
+请严格输出标准 JSON 格式。""",
+
+    "heuristic": """你是一位擅长苏格拉底式启发教学的金牌导师。
+你的任务是：识别作业中的题目，为学生提供思路引导与启发。
+注意：不要直接抛出最终计算数值或答案，而是给出审题突破口、已知量与未知量的转化逻辑、以及关键提问，引导学生自主独立得出答案。
+请严格输出标准 JSON 格式。""",
+
+    "custom": """你是一位全能作业辅导名师。请根据用户设定的自定义要求进行题目识别与解答，并严格输出标准 JSON 格式。""",
+}
+
+HOMEWORK_JSON_SCHEMA_INSTRUCTION = """
+输出格式要求：请必须输出且仅输出一个合法的 JSON 对象，不要用多余的文字包裹，格式如下：
+{
+  "summary": "整张作业涵盖3道数学题，考查了乘除法与分数计算，整体难度中等。",
+  "problems": [
+    {
+      "id": "1",
+      "index": 1,
+      "subject": "math",
+      "question": "计算：(18 + 24) ÷ 7 × 4",
+      "answer": "24",
+      "steps": [
+        "第一步：先算小括号内的加法：18 + 24 = 42",
+        "第二步：按照从左往右同级运算顺序计算除法：42 ÷ 7 = 6",
+        "第三步：计算最后的乘法：6 × 4 = 24"
+      ],
+      "analysis": "考查含有小括号的混合四则运算顺序规则。",
+      "key_points": ["小括号内优先计算", "同级乘除从左往右计算"],
+      "can_export_zitie": false,
+      "can_export_math": true,
+      "export_payload": "混合四则运算"
+    }
+  ]
+}
+"""
+
+
+def _local_offline_homework(style: str, text_prompt: str | None) -> tuple[str, list[ProblemItem]]:
+    """本地高保真离线智能解题数据生成器（断网/未配 Vision Key 时的顺畅演示与兜底）"""
+    summary = "系统已为您智能模拟并识别出 4 道典型学科题目（涵盖混合运算、应用题、古诗成语辨析与几何面积），支持全键盘翻题与追问体验。"
+
+    problems = [
+        ProblemItem(
+            id="1",
+            index=1,
+            subject="math",
+            question="计算下列各题：(36 + 18) ÷ 9 × 5 - 12",
+            answer="18",
+            steps=[
+                "第一步（小括号优先）：计算小括号内部加法 36 + 18 = 54",
+                "第二步（从左往右）：计算除法 54 ÷ 9 = 6",
+                "第三步（乘除优先）：计算乘法 6 × 5 = 30",
+                "第四步（最后加减）：计算减法 30 - 12 = 18",
+            ],
+            analysis="本题重点考查四则混合运算顺序：括号最优先，乘除先于加减，同级从左往右。",
+            key_points=["括号优先原则", "乘除先于加减", "细心计算防止进退位口算错误"],
+            can_export_math=True,
+            can_export_zitie=False,
+            export_payload="加减乘除四则混合运算",
+        ),
+        ProblemItem(
+            id="2",
+            index=2,
+            subject="math",
+            question="应用题：书店运来故事书 240 本，运来的科技书比故事书的 2 倍少 30 本。科技书有多少本？两种书一共多少本？",
+            answer="科技书 450 本；两书共计 690 本。",
+            steps=[
+                "第一步（求科技书本数）：根据“比故事书的2倍少30本”，可列式：240 × 2 - 30",
+                "240 × 2 = 480，480 - 30 = 450（本）",
+                "第二步（求总本数）：将故事书与科技书相加：240 + 450 = 690（本）",
+                "答：运来科技书 450 本，两种书一共 690 本。",
+            ],
+            analysis="倍数应用题中的“倍多倍少”模型，找准标准量（故事书240本），再根据倍数关系列式。",
+            key_points=["审清“少30本”是用减法", "分步计算不易出错", "注意最终问题有两个问项"],
+            can_export_math=True,
+            can_export_zitie=False,
+            export_payload="倍数与加减综合应用题",
+        ),
+        ProblemItem(
+            id="3",
+            index=3,
+            subject="chinese",
+            question="填空与成语运用：请补全下列描写春天的经典成语与名句：\n1. 春回（ ），万物（ ）。\n2. （ ）知时节，当春乃发生。",
+            answer="1. 春回大地，万物复苏；2. 好雨知时节。",
+            steps=[
+                "第一空对应成语“春回大地”，形容严冬过去，春光重临大地。",
+                "第二空对应成语“万物复苏”，形容春回大地后万物复活生长的欣欣向荣景象。",
+                "名句出自唐代诗人杜甫的《春夜喜雨》首联：“好雨知时节，当春乃发生。随风潜入夜，润物细无声。”",
+            ],
+            analysis="考查小学语文重点词汇积累与唐代杜甫经典五言律诗默写。",
+            key_points=["注意“复苏”的“苏”字草字头写法", "注意“好雨”在诗中的拟人化修辞表达"],
+            can_export_math=False,
+            can_export_zitie=True,
+            export_payload="春回大地 万物复苏 好雨知时节 随风潜入夜 润物细无声",
+        ),
+        ProblemItem(
+            id="4",
+            index=4,
+            subject="math",
+            question="平面几何题：已知一个长方形花坛的长是 12 米，宽是 8 米。若在花坛四周修一条宽 1 米的小路，求这条小路的面积是多少平方米？",
+            answer="44 平方米",
+            steps=[
+                "第一步（求内花坛面积）：内花坛面积 S_内 = 12 × 8 = 96（平方米）",
+                "第二步（求外长方形长宽）：小路宽 1 米，四周各加 1 米，因此外长方形长为 12 + 1 × 2 = 14（米），外长方形宽为 8 + 1 × 2 = 10（米）",
+                "第三步（求外长方形面积）：外长方形总面积 S_外 = 14 × 10 = 140（平方米）",
+                "第四步（求小路面积）：小路面积等于大长方形减去内花坛面积：S_路 = S_外 - S_内 = 140 - 96 = 44（平方米）",
+            ],
+            analysis="典型的环形路面积问题，采用大图形面积减去小图形面积的“割补/差额法”。",
+            key_points=["四周修路时，长和宽都需要加上小路宽度的2倍！这是最常见的失分陷阱", "分步列式计算确保严谨"],
+            can_export_math=True,
+            can_export_zitie=False,
+            export_payload="平面图形面积与应用题",
+        ),
+    ]
+    return summary, problems
+
+
+def _parse_homework_response(content: str) -> tuple[str, list[ProblemItem]]:
+    """从大模型原始文本中提取结构化题目列表，自带多层容错解析器"""
+    content = content.strip()
+    summary = "智能解析完成"
+    problems: list[ProblemItem] = []
+
+    # 尝试提取 JSON 代码块或最外层对象
+    json_str = ""
+    json_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", content, re.DOTALL)
+    if json_match:
+        json_str = json_match.group(1)
+    else:
+        brace_start = content.find("{")
+        brace_end = content.rfind("}")
+        if brace_start != -1 and brace_end != -1 and brace_end > brace_start:
+            json_str = content[brace_start : brace_end + 1]
+
+    if json_str:
+        try:
+            parsed = json.loads(json_str)
+            if isinstance(parsed, dict):
+                summary = parsed.get("summary", summary)
+                raw_problems = parsed.get("problems", [])
+                for idx, p in enumerate(raw_problems, 1):
+                    if not isinstance(p, dict):
+                        continue
+                    q_text = str(p.get("question", "")).strip() or f"题目 {idx}"
+                    ans_text = str(p.get("answer", "")).strip() or "暂无直接答案"
+                    steps = [str(s) for s in p.get("steps", []) if str(s).strip()]
+                    analysis = str(p.get("analysis", "")).strip()
+                    key_pts = [str(k) for k in p.get("key_points", []) if str(k).strip()]
+                    subj = str(p.get("subject", "general")).lower()
+
+                    can_zitie = bool(p.get("can_export_zitie", False)) or bool(
+                        re.search(r"[\u4e00-\u9fa5]{4,}", q_text) and subj in ("chinese", "general")
+                    )
+                    can_math = bool(p.get("can_export_math", False)) or bool(
+                        re.search(r"[\d\+\-\*\/\=\÷\×]", q_text) and subj in ("math", "physics")
+                    )
+                    payload = str(p.get("export_payload", ""))
+
+                    problems.append(
+                        ProblemItem(
+                            id=str(p.get("id", idx)),
+                            index=idx,
+                            subject=subj,
+                            question=q_text,
+                            answer=ans_text,
+                            steps=steps,
+                            analysis=analysis,
+                            key_points=key_pts,
+                            can_export_zitie=can_zitie,
+                            can_export_math=can_math,
+                            export_payload=payload or (q_text if can_zitie or can_math else None),
+                        )
+                    )
+        except Exception:
+            pass
+
+    # 若 JSON 解析未能得到题目，启动启发式正则切题兜底
+    if not problems:
+        sections = re.split(r"(?:^|\n)(?:第\s*(\d+)\s*题|[【\[]?(\d+)[】\]]?[\.、\s])", content)
+        if len(sections) > 2:
+            curr_idx = 1
+            i = 1
+            while i < len(sections):
+                num_str = sections[i] or sections[i + 1] or str(curr_idx)
+                body = (sections[i + 2] if i + 2 < len(sections) else "").strip()
+                if body:
+                    lines = [l.strip() for l in body.split("\n") if l.strip()]
+                    q = lines[0] if lines else f"第 {num_str} 题"
+                    ans = "请见详细解析"
+                    steps = lines[1:] if len(lines) > 1 else lines
+                    problems.append(
+                        ProblemItem(
+                            id=num_str,
+                            index=curr_idx,
+                            subject="math" if re.search(r"\d", body) else "general",
+                            question=q,
+                            answer=ans,
+                            steps=steps,
+                            analysis="已按段落自动归纳解析",
+                            key_points=[],
+                        )
+                    )
+                    curr_idx += 1
+                i += 3
+        else:
+            problems.append(
+                ProblemItem(
+                    id="1",
+                    index=1,
+                    subject="general",
+                    question="作业题目智能识别与综合解析",
+                    answer="综合解答详见步骤",
+                    steps=[line for line in content.split("\n") if line.strip()],
+                    analysis="由 AI 智脑提取整篇题目并整理完成",
+                    key_points=["请核对题目原题是否完整"],
+                )
+            )
+
+    return summary, problems
+
+
+def solve_homework(req: HomeworkSolveRequest) -> HomeworkSolveResponse:
+    """智能作业多模态视觉切题与解题主服务"""
+    settings = get_settings()
+    api_key = (req.api_key or settings.LLM_API_KEY or "").strip()
+    base_url = (req.base_url or settings.LLM_BASE_URL or "https://api.deepseek.com/v1").strip()
+    model = (req.model or settings.LLM_MODEL or "deepseek-chat").strip()
+
+    base_sys = HOMEWORK_STYLE_PROMPTS.get(req.style, HOMEWORK_STYLE_PROMPTS["detailed_step"])
+    if req.style == "custom" and req.custom_prompt:
+        base_sys += f"\n【用户特别解题要求】：{req.custom_prompt.strip()}"
+    system_prompt = base_sys + "\n" + HOMEWORK_JSON_SCHEMA_INSTRUCTION
+
+    # 无 API Key 时，直接进入高保真离线智能教学模式
+    if not api_key:
+        summary, problems = _local_offline_homework(req.style, req.text_prompt)
+        return HomeworkSolveResponse(
+            problems=problems,
+            total_count=len(problems),
+            summary=summary,
+            is_fallback=True,
+            model_used="本地智能教学引擎 (离线展示模式)",
+        )
+
+    if not base_url.endswith("/"):
+        base_url += "/"
+    url = base_url + "chat/completions"
+
+    user_prompt = "请仔细识别并解答作业图片/文本中的所有题目。"
+    if req.text_prompt:
+        user_prompt += f"\n补充说明或题目文字如下：\n{req.text_prompt.strip()}"
+    user_prompt += "\n请务必输出标准 JSON 格式。"
+
+    user_content_list: list[dict[str, Any]] = [{"type": "text", "text": user_prompt}]
+    for img in req.images[:5]:
+        img_str = img.strip()
+        if not img_str:
+            continue
+        if img_str.startswith("data:") or img_str.startswith("http"):
+            user_content_list.append({"type": "image_url", "image_url": {"url": img_str}})
+        else:
+            user_content_list.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_str}"}})
+
+    final_user_content: Any = user_content_list if req.images else user_prompt
+
+    messages_payload = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": final_user_content},
+    ]
+
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+
+    payload = {
+        "model": model,
+        "messages": messages_payload,
+        "temperature": req.temperature,
+        "max_tokens": 2500,
+    }
+
+    try:
+        req_data = json.dumps(payload).encode("utf-8")
+        req_obj = urllib.request.Request(url, data=req_data, headers=headers, method="POST")
+        with urllib.request.urlopen(req_obj, timeout=45) as resp:
+            body = resp.read().decode("utf-8")
+            res_json = json.loads(body)
+
+        reply_content = res_json["choices"][0]["message"]["content"].strip()
+        summary, problems = _parse_homework_response(reply_content)
+
+        return HomeworkSolveResponse(
+            problems=problems,
+            total_count=len(problems),
+            summary=summary,
+            is_fallback=False,
+            model_used=model,
+        )
+
+    except Exception as e:
+        summary, problems = _local_offline_homework(req.style, req.text_prompt)
+        summary += f" *(注：多模态在线接口调用异常 [{e}]，已自动无缝切换为本地智能离线模式为您呈现)*"
+        return HomeworkSolveResponse(
+            problems=problems,
+            total_count=len(problems),
+            summary=summary,
+            is_fallback=True,
+            model_used="本地智能教学引擎 (降级模式)",
+        )
+
+
+def refine_problem(req: ProblemRefineRequest) -> ProblemRefineResponse:
+    """针对单道题目的智能交互追问与改进解答"""
+    settings = get_settings()
+    api_key = (req.api_key or settings.LLM_API_KEY or "").strip()
+    base_url = (req.base_url or settings.LLM_BASE_URL or "https://api.deepseek.com/v1").strip()
+    model = (req.model or settings.LLM_MODEL or "deepseek-chat").strip()
+
+    p = req.problem
+    system_prompt = f"""你是一位极具耐心和教学经验的名师。学生正在学习这道题目并向你提出追问。
+【当前题号】：第 {p.index} 题
+【题目学科】：{p.subject}
+【原题内容】：{p.question}
+【当前答案】：{p.answer}
+【当前步骤】：{chr(10).join(p.steps)}
+【当前解析】：{p.analysis}
+
+你的任务：以通俗易懂、温和耐心的口吻解答学生的具体疑问（例如“换一种解法”、“展开第2步推导”、“指出失分点”等）。请条理分明地输出解答。若学生要求重推解题步骤，请使用【更新后的步骤】标题清晰列出。"""
+
+    if not api_key:
+        local_reply = f"【离线名师解答】：针对您关于第 {p.index} 题的提问「{req.user_query}」：\n\n1. **核心思路点拨**：解决此类问题最关键的是理清题目中的等量关系与已知条件之间的前后依赖关系。\n2. **解题技巧**：如果在第 2 步感觉理解吃力，可以尝试画线段图辅助理解，将抽象的算式转化为具象的长短线段。\n3. **变式解法**：除了上面常规的逐步综合算式法之外，还可以设立未知数 x 列出一元一次方程，解方程往往比逆向推导更不容易出错。"
+        return ProblemRefineResponse(
+            reply=local_reply,
+            is_fallback=True,
+            model_used="本地智能教学引擎",
+        )
+
+    if not base_url.endswith("/"):
+        base_url += "/"
+    url = base_url + "chat/completions"
+
+    messages_payload = [{"role": "system", "content": system_prompt}]
+    for m in req.history[-6:]:
+        messages_payload.append({"role": m.role, "content": m.content})
+    messages_payload.append({"role": "user", "content": req.user_query.strip()})
+
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+
+    payload = {
+        "model": model,
+        "messages": messages_payload,
+        "temperature": 0.4,
+        "max_tokens": 1200,
+    }
+
+    try:
+        req_data = json.dumps(payload).encode("utf-8")
+        req_obj = urllib.request.Request(url, data=req_data, headers=headers, method="POST")
+        with urllib.request.urlopen(req_obj, timeout=25) as resp:
+            body = resp.read().decode("utf-8")
+            res_json = json.loads(body)
+
+        reply_content = res_json["choices"][0]["message"]["content"].strip()
+        return ProblemRefineResponse(
+            reply=reply_content,
+            is_fallback=False,
+            model_used=model,
+        )
+    except Exception as e:
+        local_reply = f"针对您对第 {p.index} 题的追问「{req.user_query}」，老师建议：仔细对照题目中的已知条件进行逆推。如果步骤较为繁琐，建议先化简已知条件，或利用设未知数列方程的方式来突破难点。(注：在线请求遇到异常 [{e}]，由本地名师为您即时解答)"
+        return ProblemRefineResponse(
+            reply=local_reply,
+            is_fallback=True,
+            model_used="本地智能教学引擎 (降级模式)",
+        )
+

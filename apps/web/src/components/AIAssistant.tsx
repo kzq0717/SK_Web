@@ -33,15 +33,18 @@ export default function AIAssistant() {
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   // 判定当前页面上下文
-  const currentContext: 'quiz' | 'translate' | 'convert' | 'general' = location.pathname.startsWith('/quiz')
-    ? 'quiz'
-    : location.pathname.startsWith('/translate')
-      ? 'translate'
-      : location.pathname.startsWith('/convert')
-        ? 'convert'
-        : 'general'
+  const currentContext: 'solver' | 'quiz' | 'translate' | 'convert' | 'general' = location.pathname.startsWith('/solver')
+    ? 'solver'
+    : location.pathname.startsWith('/quiz')
+      ? 'quiz'
+      : location.pathname.startsWith('/translate')
+        ? 'translate'
+        : location.pathname.startsWith('/convert')
+          ? 'convert'
+          : 'general'
 
   const contextLabel = {
+    solver: '智能解题 (试卷切题 · 逐题精讲 · 答疑追问)',
     quiz: '题目练习 (数学口算 · 语文字帖)',
     translate: '智能文档翻译 (原版式翻译)',
     convert: '高效文件转换 (PDF/Word/OCR)',
@@ -49,6 +52,12 @@ export default function AIAssistant() {
   }[currentContext]
 
   const quickPrompts = {
+    solver: [
+      '📷 拍照解题识别率不高的优化技巧',
+      '⌨️ 智能解题全键盘高效工作流说明',
+      '🎓 如何使用启发辅导模式引导思考',
+      '🧮 错题如何一键生成变式巩固练习卷',
+    ],
     quiz: [
       '🧮 出10道小学二年级乘除法口算',
       '🌸 推荐8个描写春天的成语并填入字帖',

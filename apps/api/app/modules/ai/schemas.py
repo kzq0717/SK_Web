@@ -42,3 +42,53 @@ class AITestConnectionResponse(BaseModel):
     latency_ms: int = Field(0, description="响应耗时 (毫秒)")
     message: str = Field(..., description="详细状态说明")
     model: str = Field(..., description="响应模型名称")
+
+
+class ProblemItem(BaseModel):
+    id: str = Field(..., description="题目唯一标识或编号，如 '1', '2'")
+    index: int = Field(1, description="题号序号")
+    subject: str = Field("math", description="学科: math | chinese | english | physics | chemistry | general")
+    question: str = Field(..., description="原题重述与题目文本")
+    answer: str = Field(..., description="标准或权威解答/得数")
+    steps: list[str] = Field(default_factory=list, description="详细分步推导过程")
+    analysis: str = Field("", description="思路点拨与考点解析")
+    key_points: list[str] = Field(default_factory=list, description="核心考点与易错防坑提醒")
+    can_export_zitie: bool = Field(False, description="是否包含生字词，可生成字帖")
+    can_export_math: bool = Field(False, description="是否包含算术题，可生成口算卷")
+    export_payload: Optional[str] = Field(None, description="用于生成字帖的生字或生成口算卷的类别提示")
+
+
+class HomeworkSolveRequest(BaseModel):
+    images: list[str] = Field(default_factory=list, description="Base64 Data URI 图片列表 (如 'data:image/jpeg;base64,...')")
+    text_prompt: Optional[str] = Field(None, description="补充文字说明或题目纯文本")
+    style: str = Field("detailed_step", description="解题风格: quick_check (快速批改) | detailed_step (名师精讲) | heuristic (启发辅导) | custom")
+    custom_prompt: Optional[str] = Field(None, description="用户自定义 Prompt (当 style=custom 时生效)")
+    api_key: Optional[str] = Field(None, description="自定义 API Key")
+    base_url: Optional[str] = Field(None, description="自定义 Base URL")
+    model: Optional[str] = Field(None, description="自定义多模态视觉模型名称")
+    temperature: float = Field(0.2, ge=0.0, le=2.0, description="采样温度，做题推理宜低温度")
+
+
+class HomeworkSolveResponse(BaseModel):
+    problems: list[ProblemItem] = Field(default_factory=list, description="解析出的结构化题目列表")
+    total_count: int = Field(0, description="识别出的题目总数")
+    summary: str = Field("", description="整卷总体概述或解题评价")
+    is_fallback: bool = Field(False, description="是否由本地智能离线引擎生成")
+    model_used: str = Field("local-smart-solver", description="使用的模型名称")
+
+
+class ProblemRefineRequest(BaseModel):
+    problem: ProblemItem = Field(..., description="当前题目完整信息")
+    user_query: str = Field(..., description="用户的追问诉求，例如 '换一种方程解法' 或 '第2步没懂'")
+    history: list[AIChatMessage] = Field(default_factory=list, description="针对该题的历史追问上下文")
+    api_key: Optional[str] = Field(None)
+    base_url: Optional[str] = Field(None)
+    model: Optional[str] = Field(None)
+
+
+class ProblemRefineResponse(BaseModel):
+    reply: str = Field(..., description="AI 针对追问的详细解答")
+    updated_steps: Optional[list[str]] = Field(None, description="如果用户要求重写解题步骤，则更新后的步骤")
+    is_fallback: bool = Field(False)
+    model_used: str = Field("local-smart-solver")
+
