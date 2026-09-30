@@ -591,14 +591,65 @@
   display: grid;
   justify-content: center;
   margin: 0 auto;
+  grid-template-columns: repeat(var(--cols, 10), minmax(26px, 1fr));
+  gap: 5px;
+  max-width: 100%;
 }
-.quiz-page .preview-poem-grid.cols-5 {
-  grid-template-columns: repeat(5, minmax(46px, 60px));
+.quiz-page .preview-poem-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(48px, 64px));
   gap: 8px;
 }
-.quiz-page .preview-poem-grid.cols-7 {
-  grid-template-columns: repeat(7, minmax(36px, 48px));
+.quiz-page .preview-poem-grid.cols-5 {
+  grid-template-columns: repeat(5, minmax(44px, 58px));
+  gap: 8px;
+}
+.quiz-page .preview-poem-grid.cols-6 {
+  grid-template-columns: repeat(6, minmax(38px, 50px));
   gap: 6px;
+}
+.quiz-page .preview-poem-grid.cols-7 {
+  grid-template-columns: repeat(7, minmax(34px, 46px));
+  gap: 6px;
+}
+.quiz-page .preview-poem-grid.cols-8 {
+  grid-template-columns: repeat(8, minmax(30px, 42px));
+  gap: 5px;
+}
+.quiz-page .preview-poem-grid.cols-9 {
+  grid-template-columns: repeat(9, minmax(28px, 38px));
+  gap: 4.5px;
+}
+.quiz-page .preview-poem-grid.cols-10 {
+  grid-template-columns: repeat(10, minmax(26px, 36px));
+  gap: 4px;
+}
+.quiz-page .preview-poem-grid.cols-11 {
+  grid-template-columns: repeat(11, minmax(24px, 34px));
+  gap: 3.5px;
+}
+.quiz-page .preview-poem-grid.cols-12 {
+  grid-template-columns: repeat(12, minmax(22px, 32px));
+  gap: 3px;
+}
+
+/* Adaptive font sizing for denser columns in web preview */
+.quiz-page .preview-poem-grid.cols-8 .zitie-cell .zitie-char,
+.quiz-page .preview-poem-grid.cols-9 .zitie-cell .zitie-char,
+.quiz-page .preview-poem-grid.cols-10 .zitie-cell .zitie-char {
+  font-size: calc(1.75rem * var(--font-size-scale, 0.85));
+}
+.quiz-page .preview-poem-grid.cols-11 .zitie-cell .zitie-char,
+.quiz-page .preview-poem-grid.cols-12 .zitie-cell .zitie-char {
+  font-size: calc(1.5rem * var(--font-size-scale, 0.85));
+}
+.quiz-page .preview-poem-grid.cols-8 .zitie-cell.grid-pinyin .zitie-char,
+.quiz-page .preview-poem-grid.cols-9 .zitie-cell.grid-pinyin .zitie-char,
+.quiz-page .preview-poem-grid.cols-10 .zitie-cell.grid-pinyin .zitie-char {
+  font-size: calc(1.75rem * 0.72 * var(--font-size-scale, 0.85)) !important;
+}
+.quiz-page .preview-poem-grid.cols-11 .zitie-cell.grid-pinyin .zitie-char,
+.quiz-page .preview-poem-grid.cols-12 .zitie-cell.grid-pinyin .zitie-char {
+  font-size: calc(1.5rem * 0.72 * var(--font-size-scale, 0.85)) !important;
 }
 
 .quiz-page .preview-poem-card {

@@ -515,7 +515,17 @@ def _render_zitie_print_html(
         </div>
         """)
     else:
-        rows_per_page = 12 if not is_poem else 6
+        if layout_mode in ("poem_5", "poem_7"):
+            rows_per_page = 4 if len(parsed_cells) <= cols * 4 else 6
+        elif layout_mode == "poem_copy":
+            rows_per_page = 8
+        else:
+            if cols <= 5:
+                rows_per_page = 6 if is_poem else 8
+            elif cols <= 7:
+                rows_per_page = 8 if is_poem else 10
+            else:
+                rows_per_page = 11 if is_poem else 12
         cells_per_page = cols * rows_per_page
         pages = [parsed_cells[i:i + cells_per_page] for i in range(0, len(parsed_cells), cells_per_page)]
         if not pages:
@@ -853,14 +863,57 @@ def _render_zitie_print_html(
     flex: unset;
   }}
 
+  .chinese-frame .zitie-grid.cols-4 {{
+    grid-template-columns: repeat(4, 32mm);
+    gap: 4.5mm;
+  }}
+
   .chinese-frame .zitie-grid.cols-5 {{
     grid-template-columns: repeat(5, 26mm);
     gap: 3.8mm;
   }}
 
+  .chinese-frame .zitie-grid.cols-6 {{
+    grid-template-columns: repeat(6, 23mm);
+    gap: 3.2mm;
+  }}
+
   .chinese-frame .zitie-grid.cols-7 {{
     grid-template-columns: repeat(7, 21mm);
     gap: 3.0mm;
+  }}
+
+  .chinese-frame .zitie-grid.cols-8 {{
+    grid-template-columns: repeat(8, 18.5mm);
+    gap: 2.5mm;
+  }}
+
+  .chinese-frame .zitie-grid.cols-9 {{
+    grid-template-columns: repeat(9, 16.8mm);
+    gap: 2.2mm;
+  }}
+
+  .chinese-frame .zitie-grid.cols-10 {{
+    grid-template-columns: repeat(10, 15.2mm);
+    gap: 2.0mm;
+  }}
+
+  .chinese-frame .zitie-grid.cols-11 {{
+    grid-template-columns: repeat(11, 13.8mm);
+    gap: 1.8mm;
+  }}
+
+  .chinese-frame .zitie-grid.cols-12 {{
+    grid-template-columns: repeat(12, 12.8mm);
+    gap: 1.6mm;
+  }}
+
+  .chinese-frame:has(.cols-8) .poem-footer,
+  .chinese-frame:has(.cols-9) .poem-footer,
+  .chinese-frame:has(.cols-10) .poem-footer,
+  .chinese-frame:has(.cols-11) .poem-footer,
+  .chinese-frame:has(.cols-12) .poem-footer {{
+    max-width: 170mm;
   }}
 
   .poem-title-badge {{

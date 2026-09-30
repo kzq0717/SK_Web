@@ -1848,7 +1848,15 @@ export default function QuizPage() {
                           }}
                           onMouseDown={(e) => handleBlockMouseDown(e, 'grid')}
                         >
-                          <div className={`preview-poem-grid cols-${result.columns || 5}`}>
+                          <div
+                            className={`preview-poem-grid cols-${result.columns || 10}`}
+                            style={{
+                              '--cols': result.columns || 10,
+                              gridTemplateColumns: `repeat(${result.columns || 10}, minmax(0, 1fr))`,
+                              width: '100%',
+                              maxWidth: `${Math.min(680, Math.max(320, (result.columns || 10) * 48))}px`,
+                            } as any}
+                          >
                             {result.items.map(renderCell)}
                           </div>
                         </div>
@@ -1857,6 +1865,7 @@ export default function QuizPage() {
                           style={{
                             transform: `translate(${layoutConfig.footer.x}mm, ${layoutConfig.footer.y}mm) scale(${layoutConfig.footer.scale * layoutConfig.globalScale})`,
                             color: fontColor,
+                            maxWidth: `${Math.min(680, Math.max(320, (result.columns || 10) * 48))}px`,
                           }}
                           onMouseDown={(e) => handleBlockMouseDown(e, 'footer')}
                         >
