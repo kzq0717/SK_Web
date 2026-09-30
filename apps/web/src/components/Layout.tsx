@@ -45,10 +45,17 @@ export default function Layout({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const isQuizActive = loc.pathname === '/' || loc.pathname.startsWith('/quiz')
+  const isQuizActive =
+    loc.pathname === '/' ||
+    loc.pathname.startsWith('/quiz') ||
+    loc.pathname.startsWith('/annotator') ||
+    loc.pathname.startsWith('/pinyin')
   const isCommunityActive = loc.pathname.startsWith('/community')
   const isSolverActive = loc.pathname.startsWith('/solver')
-  const isToolsActive = loc.pathname.startsWith('/convert') || loc.pathname.startsWith('/translate')
+  const isToolsActive =
+    loc.pathname.startsWith('/convert') ||
+    loc.pathname.startsWith('/translate') ||
+    loc.pathname.startsWith('/annotator')
 
   return (
     <div className="layout">
@@ -113,6 +120,16 @@ export default function Layout({ children }: { children: ReactNode }) {
                   <div className="dropdown-item-info">
                     <span className="dropdown-item-title">文档翻译</span>
                     <span className="dropdown-item-desc">双语对比 / 原版式还原与翻译</span>
+                  </div>
+                </Link>
+                <Link
+                  to="/annotator"
+                  className={`dropdown-item ${loc.pathname.startsWith('/annotator') ? 'active' : ''}`}
+                >
+                  <span className="dropdown-item-icon">📖</span>
+                  <div className="dropdown-item-info">
+                    <span className="dropdown-item-title">文章注音</span>
+                    <span className="dropdown-item-desc">一键教材级注音读物与排版打印</span>
                   </div>
                 </Link>
               </div>

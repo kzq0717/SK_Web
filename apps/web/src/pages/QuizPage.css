@@ -1,3 +1,56 @@
+/* 顶部学习中心模式导航栏 (口算 | 字帖 | 注音读物) */
+.learning-center-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.5rem;
+  background: rgba(14, 23, 42, 0.85);
+  border: 1px solid rgba(0, 229, 255, 0.25);
+  border-radius: 14px;
+  backdrop-filter: blur(12px);
+  margin-bottom: 1.25rem;
+}
+
+.lc-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1.35rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #a0aec0;
+  text-decoration: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: inherit;
+}
+
+.lc-tab-btn:hover {
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.05);
+  transform: translateY(-1px);
+}
+
+.lc-tab-btn.active {
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(0, 229, 255, 0.22), rgba(124, 77, 255, 0.3));
+  border-color: rgba(0, 229, 255, 0.5);
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.2);
+}
+
+.lc-badge {
+  font-size: 0.68rem;
+  padding: 1px 6px;
+  background: #ff5252;
+  color: #fff;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
 .quiz-page .hero {
   margin-bottom: 1.25rem;
 }

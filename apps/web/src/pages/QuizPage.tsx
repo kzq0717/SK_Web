@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Catalog,
   fetchQuizCatalog,
@@ -21,6 +22,7 @@ import {
 import './QuizPage.css'
 
 export default function QuizPage() {
+  const [searchParams] = useSearchParams()
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [subject, setSubject] = useState('math')
   const [grade, setGrade] = useState('g2')
@@ -86,6 +88,31 @@ export default function QuizPage() {
     return () => {
       window.removeEventListener('sk-ai-apply', handleAiApply)
       window.removeEventListener('sk-ai-config-changed', handleConfigChange)
+    }
+  }, [])
+
+  // 响应 URL 参数中的 tab 切换 (?tab=math 或 ?tab=zitie)
+  useEffect(() => {
+    const tabParam = searchParams.get('tab')
+    if (tabParam === 'zitie') {
+      setSubject('chinese')
+      setSkillCode('zitie')
+    } else if (tabParam === 'math') {
+      setSubject('math')
+      setSkillCode('add_sub_within_100')
+    }
+  }, [searchParams])
+
+  // 跨模块导入：检查文章注音模块是否有一键导入生字
+  useEffect(() => {
+    const prefill = localStorage.getItem('sk_zitie_prefill')
+    if (prefill) {
+      localStorage.removeItem('sk_zitie_prefill')
+      setSubject('chinese')
+      setSkillCode('zitie')
+      setZitieContent(prefill)
+      setActiveZitieTab('source')
+      showToast('✨ 已成功从【文章注音读物】导入生字！')
     }
   }, [])
   const [copyReps, setCopyReps] = useState(5)
@@ -624,9 +651,37 @@ export default function QuizPage() {
 
   return (
     <div className="quiz-page">
+      {/* 统一学习中心模式导航栏 */}
+      <div className="learning-center-nav">
+        <button
+          type="button"
+          className={`lc-tab-btn ${!isChinese ? 'active' : ''}`}
+          onClick={() => {
+            setSubject('math')
+            setSkillCode('add_sub_within_100')
+          }}
+        >
+          <span>🧮 数学口算练习</span>
+        </button>
+        <button
+          type="button"
+          className={`lc-tab-btn ${isChinese ? 'active' : ''}`}
+          onClick={() => {
+            setSubject('chinese')
+            setSkillCode('zitie')
+          }}
+        >
+          <span>✍️ 语文字帖排版</span>
+        </button>
+        <Link to="/annotator" className="lc-tab-btn">
+          <span>📖 文章注音读物</span>
+          <span className="lc-badge">全新</span>
+        </Link>
+      </div>
+
       <section className="hero">
-        <h1>题目练习生成</h1>
-        <p>数学口算 / 语文字帖 → 生成 → 存档 → A4 打印或导出 PDF</p>
+        <h1>{isChinese ? '语文字帖排版生成' : '数学口算练习生成'}</h1>
+        <p>{isChinese ? '田字格 / 米字格 / 拼音格 → 课本生字库与AI扩充 → 描红临摹与A4打印' : '小学口算 / 混合运算 → 自动生成题卡 → 存档 → A4 打印或导出 PDF'}</p>
       </section>
 
       <section className="card wizard">
