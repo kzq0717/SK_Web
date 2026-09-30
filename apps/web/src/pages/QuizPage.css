@@ -1498,3 +1498,604 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ========================================================
+   Streamlined Zitietie Configuration (语文字帖极简流线型排版)
+   ======================================================== */
+.quiz-page .zitie-streamlined-config {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  margin-bottom: 1rem;
+}
+
+/* ⚡ 推荐字帖模板速选卡片 */
+.quiz-page .zitie-presets-card {
+  background: linear-gradient(135deg, rgba(14, 25, 48, 0.75), rgba(20, 16, 42, 0.75));
+  border: 1px solid rgba(0, 229, 255, 0.28);
+  border-radius: 12px;
+  padding: 0.85rem 1.1rem;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+}
+
+.quiz-page .zpresets-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.quiz-page .zpresets-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #00e5ff;
+}
+
+.quiz-page .zpresets-hint {
+  font-size: 0.75rem;
+  color: rgba(180, 220, 250, 0.65);
+}
+
+.quiz-page .zpresets-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.quiz-page .zpreset-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.quiz-page .zpreset-cat-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  min-width: 72px;
+}
+
+.quiz-page .zpreset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  flex: 1;
+}
+
+.quiz-page .zpreset-btn {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  background: rgba(10, 20, 36, 0.8);
+  border: 1px solid rgba(0, 229, 255, 0.22);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: inherit;
+}
+
+.quiz-page .zpreset-btn:hover {
+  background: rgba(0, 229, 255, 0.15);
+  border-color: rgba(0, 229, 255, 0.6);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.quiz-page .zpreset-btn.active {
+  background: linear-gradient(135deg, rgba(0, 229, 255, 0.25), rgba(124, 77, 255, 0.3));
+  border-color: #00e5ff;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.3);
+}
+
+.quiz-page .zpreset-btn.adv {
+  border-color: rgba(255, 145, 0, 0.3);
+  background: rgba(25, 20, 40, 0.7);
+}
+
+.quiz-page .zpreset-btn.adv:hover {
+  border-color: #ff9100;
+  background: rgba(255, 145, 0, 0.18);
+}
+
+.quiz-page .zpreset-btn.adv.active {
+  background: linear-gradient(135deg, rgba(255, 145, 0, 0.25), rgba(245, 0, 87, 0.25));
+  border-color: #ff9100;
+  box-shadow: 0 0 12px rgba(255, 145, 0, 0.35);
+}
+
+/* 步骤容器卡片 */
+.quiz-page .zstep-box {
+  background: rgba(8, 20, 36, 0.65);
+  border: 1px solid rgba(0, 229, 255, 0.22);
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.quiz-page .zstep-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid rgba(0, 229, 255, 0.12);
+}
+
+.quiz-page .zstep-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.quiz-page .zstep-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: rgba(0, 229, 255, 0.2);
+  border: 1px solid #00e5ff;
+  color: #00e5ff;
+  border-radius: 50%;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.quiz-page .zstep-title {
+  font-size: 0.98rem;
+  color: #e8fbff;
+}
+
+/* 来源三切换选项卡 */
+.quiz-page .zsource-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: rgba(0, 10, 22, 0.6);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 229, 255, 0.15);
+}
+
+.quiz-page .zsource-tab {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #94a3b8;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+
+.quiz-page .zsource-tab:hover {
+  color: #e2e8f0;
+}
+
+.quiz-page .zsource-tab.active {
+  background: rgba(0, 229, 255, 0.2);
+  color: #00e5ff;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.25);
+}
+
+/* 课本面板 */
+.quiz-page .tb-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.quiz-page .tb-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.quiz-page .tb-lbl {
+  font-size: 0.8rem;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.quiz-page .tb-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.quiz-page .tb-action-pill {
+  padding: 0.38rem 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #c8f6ff;
+  background: rgba(0, 229, 255, 0.12);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.quiz-page .tb-action-pill:hover {
+  background: rgba(0, 229, 255, 0.25);
+  color: #fff;
+  border-color: #00e5ff;
+}
+
+.quiz-page .tb-action-pill.primary {
+  background: rgba(0, 229, 255, 0.25);
+  border-color: #00e5ff;
+  color: #00e5ff;
+}
+
+.quiz-page .tb-select-dropdown {
+  background: rgba(4, 16, 28, 0.95);
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  color: #c8f6ff;
+  padding: 0.38rem 0.65rem;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  outline: none;
+}
+
+.quiz-page .tb-current-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 0.45rem 0.85rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+
+.quiz-page .summary-lbl {
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.quiz-page .summary-chars {
+  color: #ffeb3b;
+  font-family: "KaiTi", "STKaiti", serif;
+  font-size: 0.92rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.quiz-page .summary-count {
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+}
+
+.quiz-page .summary-edit-btn {
+  background: transparent;
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  color: #00e5ff;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quiz-page .summary-edit-btn:hover {
+  background: rgba(0, 229, 255, 0.15);
+}
+
+/* 自主输入面板 */
+.quiz-page .custom-textarea-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.quiz-page .zitie-textarea-input {
+  width: 100%;
+  background: rgba(0, 10, 22, 0.85);
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  border-radius: 8px;
+  color: #f1f5f9;
+  padding: 0.65rem 0.85rem;
+  font-family: "KaiTi", "STKaiti", serif;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.quiz-page .zitie-textarea-input:focus {
+  outline: none;
+  border-color: #00e5ff;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.25);
+}
+
+.quiz-page .textarea-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.quiz-page .char-stat strong {
+  color: #00e5ff;
+}
+
+.quiz-page .textarea-btns {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.quiz-page .txt-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #cbd5e1;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.quiz-page .txt-btn:hover {
+  color: #fff;
+  border-color: rgba(0, 229, 255, 0.4);
+}
+
+.quiz-page .custom-poem-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.quiz-page .cpoem-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.quiz-page .cpoem-item label {
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+.quiz-page .cpoem-item input {
+  background: rgba(0, 10, 22, 0.85);
+  border: 1px solid rgba(0, 229, 255, 0.25);
+  border-radius: 6px;
+  color: #e2e8f0;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.82rem;
+}
+
+/* 核心版式选择 (图形化胶囊) */
+.quiz-page .core-option-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.quiz-page .core-lbl {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.quiz-page .pill-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.quiz-page .pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.85rem;
+  background: rgba(4, 14, 26, 0.8);
+  border: 1px solid rgba(0, 229, 255, 0.22);
+  border-radius: 8px;
+  color: #cbd5e1;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: inherit;
+}
+
+.quiz-page .pill-btn:hover {
+  background: rgba(0, 229, 255, 0.12);
+  border-color: rgba(0, 229, 255, 0.5);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.quiz-page .pill-btn.active {
+  background: linear-gradient(135deg, rgba(0, 229, 255, 0.25), rgba(14, 165, 233, 0.3));
+  border-color: #00e5ff;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.3);
+}
+
+.quiz-page .pill-btn.sm {
+  padding: 0.32rem 0.65rem;
+  font-size: 0.78rem;
+}
+
+.quiz-page .pill-icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.quiz-page .core-inline-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.85rem;
+}
+
+.quiz-page .core-sub-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+/* 高级设置折叠 */
+.quiz-page .zstep-box.advanced {
+  padding: 0;
+  overflow: hidden;
+  transition: all 0.25s ease;
+}
+
+.quiz-page .zadv-toggle-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1.15rem;
+  background: rgba(14, 23, 42, 0.5);
+  border: none;
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: background 0.2s;
+  font-family: inherit;
+}
+
+.quiz-page .zadv-toggle-bar:hover {
+  background: rgba(0, 229, 255, 0.08);
+  color: #fff;
+}
+
+.quiz-page .zadv-toggle-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.quiz-page .zadv-icon {
+  font-size: 1.05rem;
+}
+
+.quiz-page .zadv-badge {
+  font-size: 0.72rem;
+  color: rgba(180, 225, 255, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.quiz-page .zadv-arrow {
+  font-size: 0.78rem;
+  color: #00e5ff;
+  font-weight: 600;
+}
+
+.quiz-page .zadv-content {
+  padding: 0.85rem 1.15rem 1.1rem;
+  border-top: 1px dashed rgba(0, 229, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.quiz-page .zadv-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.85rem;
+}
+
+.quiz-page .zadv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.quiz-page .zadv-field label {
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.quiz-page .zadv-field select {
+  background: rgba(0, 10, 22, 0.85);
+  border: 1px solid rgba(0, 229, 255, 0.25);
+  color: #e2e8f0;
+  padding: 0.4rem 0.65rem;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  outline: none;
+}
+
+.quiz-page .color-picker-combo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quiz-page .color-picker-combo select {
+  flex: 1;
+}
+
+.quiz-page .color-picker-combo input[type="color"] {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  cursor: pointer;
+  background: transparent;
+}
+
+.quiz-page .range-scale-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quiz-page .range-scale-wrap input[type="range"] {
+  flex: 1;
+  accent-color: #00e5ff;
+}
+
+.quiz-page .range-hint {
+  font-size: 0.72rem;
+  color: #00e5ff;
+  min-width: 48px;
+}
+
+.quiz-page .zadv-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.quiz-page .btn-zitie-gen {
+  background: linear-gradient(135deg, #00b4d8, #7c4dff) !important;
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+  padding: 0.8rem 1.6rem !important;
+  box-shadow: 0 4px 18px rgba(0, 180, 216, 0.35) !important;
+}
+
+.quiz-page .btn-zitie-gen:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+

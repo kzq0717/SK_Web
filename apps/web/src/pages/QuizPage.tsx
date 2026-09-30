@@ -52,7 +52,9 @@ export default function QuizPage() {
   const [aiModalOpen, setAiModalOpen] = useState(false)
   const [layoutFormat, setLayoutFormat] = useState<'free' | 'single_char' | 'dual_char'>('free')
   const [fillPage, setFillPage] = useState<'none' | 'repeat' | 'blank'>('none')
-  const [activeZitieTab, setActiveZitieTab] = useState<'source' | 'layout' | 'style'>('source')
+  const [zitieSourceMode, setZitieSourceMode] = useState<'textbook' | 'custom' | 'ai'>('textbook')
+  const [showAdvancedZitie, setShowAdvancedZitie] = useState(false)
+  const [selectedPreset, setSelectedPreset] = useState<string>('')
   const [selectedMathCategory, setSelectedMathCategory] = useState<string>('all')
   const [customApiKey, setCustomApiKey] = useState(() => localStorage.getItem('sk_llm_api_key') || '')
   const [customBaseUrl, setCustomBaseUrl] = useState(() => localStorage.getItem('sk_llm_base_url') || '')
@@ -66,7 +68,7 @@ export default function QuizPage() {
         setSubject('chinese')
         setSkillCode('zitie')
         setZitieContent(detail.content)
-        setActiveZitieTab('source')
+        setZitieSourceMode('custom')
         showToast('✨ 已成功将 AI 推荐词汇填入字帖！')
       } else if (detail.type === 'fill_math') {
         setSubject('math')
@@ -111,7 +113,7 @@ export default function QuizPage() {
       setSubject('chinese')
       setSkillCode('zitie')
       setZitieContent(prefill)
-      setActiveZitieTab('source')
+      setZitieSourceMode('custom')
       showToast('✨ 已成功从【文章注音读物】导入生字！')
     }
   }, [])
@@ -246,6 +248,8 @@ export default function QuizPage() {
   }
 
   const applyTemplate = (type: 'pinyin' | 'cici' | 'strokes' | 'poem_5' | 'poem_7' | 'poem_copy' | 'essay') => {
+    setSelectedPreset(type)
+    setZitieSourceMode('custom')
     setLayoutConfig(initialLayoutConfig)
     setActiveBlock('all')
     setLayoutFormat('free')
@@ -331,6 +335,8 @@ export default function QuizPage() {
   }
 
   const applyAdventureTheme = (theme: 'space' | 'dinosaur' | 'detective' | 'nature' | 'future_ai') => {
+    setSelectedPreset(theme)
+    setZitieSourceMode('custom')
     setLayoutConfig(initialLayoutConfig)
     setActiveBlock('all')
     setLayoutFormat('dual_char')
@@ -686,33 +692,35 @@ export default function QuizPage() {
 
       <section className="card wizard">
         <div className="card-header">
-          <h2>① 选题配置</h2>
-          <span className="badge">{isChinese ? "语文字帖" : "数学习题"}</span>
+          <h2>{isChinese ? '① 语文字帖排版配置' : '① 选题配置'}</h2>
+          <span className="badge">{isChinese ? 'A4 规范字帖排版' : '数学习题'}</span>
         </div>
 
-        <div className="field-row">
-          <label>科目</label>
-          <div className="chip-group">
-            {(catalog?.subjects || []).map((s) => (
-              <button
-                key={s.code}
-                type="button"
-                className={`chip ${subject === s.code ? 'active' : ''} ${!s.enabled ? 'disabled' : ''}`}
-                disabled={!s.enabled}
-                onClick={() => {
-                  if (!s.enabled) return
-                  setSubject(s.code)
-                  if (s.code === 'chinese') setSkillCode('zitie')
-                  if (s.code === 'math') setSkillCode('add_sub_within_100')
-                }}
-                title={s.enabled ? s.label : '即将支持'}
-              >
-                {s.icon} {s.label}
-                {!s.enabled && <em>即将推出</em>}
-              </button>
-            ))}
+        {!isChinese && (
+          <div className="field-row">
+            <label>科目</label>
+            <div className="chip-group">
+              {(catalog?.subjects || []).map((s) => (
+                <button
+                  key={s.code}
+                  type="button"
+                  className={`chip ${subject === s.code ? 'active' : ''} ${!s.enabled ? 'disabled' : ''}`}
+                  disabled={!s.enabled}
+                  onClick={() => {
+                    if (!s.enabled) return
+                    setSubject(s.code)
+                    if (s.code === 'chinese') setSkillCode('zitie')
+                    if (s.code === 'math') setSkillCode('add_sub_within_100')
+                  }}
+                  title={s.enabled ? s.label : '即将支持'}
+                >
+                  {s.icon} {s.label}
+                  {!s.enabled && <em>即将推出</em>}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="field-row">
           <label>年级</label>
@@ -811,150 +819,134 @@ export default function QuizPage() {
 
 
         {isZitie && (
-          <>
-            {/* 趣味探险主题字帖 - 激发孩子兴趣与内驱力 */}
-            <div className="field-row adventure-theme-box">
-              <div className="adv-header">
-                <span className="adv-badge">🔥 强烈推荐 · 点燃孩子内驱力</span>
-                <span className="adv-title">🚀 激发兴趣 · 趣味探险主题字帖</span>
-                <span className="adv-desc">告别死记硬背，将练字融入故事探险！一键填充主题词库与精选版式：</span>
+          <div className="zitie-streamlined-config">
+            {/* ⚡ 推荐字帖模板速选 (一键就绪) */}
+            <div className="zitie-presets-card">
+              <div className="zpresets-head">
+                <span className="zpresets-title">⚡ 推荐字帖模板速选</span>
+                <span className="zpresets-hint">点击一键应用完整版式与精选词源</span>
               </div>
-              <div className="adventure-presets">
-                <button
-                  type="button"
-                  className="adv-card adv-space"
-                  onClick={() => applyAdventureTheme('space')}
-                >
-                  <span className="adv-icon">🌌</span>
-                  <div className="adv-card-content">
-                    <strong className="adv-card-title">航天星际探险</strong>
-                    <span className="adv-card-desc">宇航员 · 空间站 · 引力波</span>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  className="adv-card adv-dinosaur"
-                  onClick={() => applyAdventureTheme('dinosaur')}
-                >
-                  <span className="adv-icon">🦖</span>
-                  <div className="adv-card-content">
-                    <strong className="adv-card-title">远古恐龙时代</strong>
-                    <span className="adv-card-desc">霸王龙 · 化石 · 侏罗纪</span>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  className="adv-card adv-detective"
-                  onClick={() => applyAdventureTheme('detective')}
-                >
-                  <span className="adv-icon">🔍</span>
-                  <div className="adv-card-content">
-                    <strong className="adv-card-title">少年大侦探</strong>
-                    <span className="adv-card-desc">蛛丝马迹 · 逻辑推理 · 破案</span>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  className="adv-card adv-nature"
-                  onClick={() => applyAdventureTheme('nature')}
-                >
-                  <span className="adv-icon">🍃</span>
-                  <div className="adv-card-content">
-                    <strong className="adv-card-title">神奇自然王国</strong>
-                    <span className="adv-card-desc">银杏松鼠 · 萤火虫 · 露珠</span>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  className="adv-card adv-ai"
-                  onClick={() => applyAdventureTheme('future_ai')}
-                >
-                  <span className="adv-icon">⚡</span>
-                  <div className="adv-card-content">
-                    <strong className="adv-card-title">未来人工智能</strong>
-                    <span className="adv-card-desc">超级算力 · 算法 · 芯片</span>
-                  </div>
-                </button>
-              </div>
-            </div>
 
-            <div className="field-row">
-              <label>经典字帖模板（点击一键应用）</label>
-              <div className="template-presets">
-                <button type="button" className="tpl-btn" onClick={() => applyTemplate('pinyin')}>
-                  🔤 拼音田字格
-                </button>
-                <button type="button" className="tpl-btn" onClick={() => applyTemplate('cici')}>
-                  📝 生字组词·双字临摹
-                </button>
-                <button type="button" className="tpl-btn" onClick={() => applyTemplate('strokes')}>
-                  ✍️ 28种基础笔画
-                </button>
-                <button type="button" className="tpl-btn" onClick={() => applyTemplate('poem_5')}>
-                  📜 五言古诗书法
-                </button>
-                <button type="button" className="tpl-btn" onClick={() => applyTemplate('poem_7')}>
-                  🏔️ 七言诗词书法
-                </button>
-                <button type="button" className="tpl-btn" onClick={() => applyTemplate('poem_copy')}>
-                  🎋 五言古诗抄写
-                </button>
-                <button type="button" className="tpl-btn" onClick={() => applyTemplate('essay')}>
-                  📄 作文稿纸格
-                </button>
+              <div className="zpresets-body">
+                {/* 常用教学模板 */}
+                <div className="zpreset-row">
+                  <span className="zpreset-cat-label">🌟 常用规范:</span>
+                  <div className="zpreset-chips">
+                    <button
+                      type="button"
+                      className={`zpreset-btn ${selectedPreset === 'pinyin' ? 'active' : ''}`}
+                      onClick={() => applyTemplate('pinyin')}
+                      title="四线三格拼音 + 田字格描红"
+                    >
+                      🔤 拼音田字格
+                    </button>
+                    <button
+                      type="button"
+                      className={`zpreset-btn ${selectedPreset === 'cici' ? 'active' : ''}`}
+                      onClick={() => applyTemplate('cici')}
+                      title="整行两组生字，首格范字后4格临摹"
+                    >
+                      📝 词语双字临摹
+                    </button>
+                    <button
+                      type="button"
+                      className={`zpreset-btn ${selectedPreset === 'strokes' ? 'active' : ''}`}
+                      onClick={() => applyTemplate('strokes')}
+                      title="28种小学规范基础笔画拆解"
+                    >
+                      ✍️ 基础笔画分解
+                    </button>
+                    <button
+                      type="button"
+                      className={`zpreset-btn ${selectedPreset === 'poem_5' ? 'active' : ''}`}
+                      onClick={() => applyTemplate('poem_5')}
+                      title="五言绝句古诗书法排版，带春柳宣纸背景"
+                    >
+                      📜 五言绝句书法
+                    </button>
+                    <button
+                      type="button"
+                      className={`zpreset-btn ${selectedPreset === 'poem_7' ? 'active' : ''}`}
+                      onClick={() => applyTemplate('poem_7')}
+                      title="七言古诗排版，带青绿山水背景"
+                    >
+                      🏔️ 七言古诗书法
+                    </button>
+                    <button
+                      type="button"
+                      className={`zpreset-btn ${selectedPreset === 'essay' ? 'active' : ''}`}
+                      onClick={() => applyTemplate('essay')}
+                      title="标准方格练习纸"
+                    >
+                      📄 作文练字稿纸
+                    </button>
+                  </div>
+                </div>
+
+                {/* 趣味探险主题 */}
+                <div className="zpreset-row">
+                  <span className="zpreset-cat-label">🚀 趣味探险:</span>
+                  <div className="zpreset-chips">
+                    {[
+                      { key: 'space', icon: '🌌', label: '航天星际探险' },
+                      { key: 'dinosaur', icon: '🦖', label: '远古恐龙时代' },
+                      { key: 'detective', icon: '🔍', label: '少年大侦探' },
+                      { key: 'nature', icon: '🍃', label: '神奇自然王国' },
+                      { key: 'future_ai', icon: '⚡', label: '未来人工智能' },
+                    ].map((t) => (
+                      <button
+                        key={t.key}
+                        type="button"
+                        className={`zpreset-btn adv ${selectedPreset === t.key ? 'active' : ''}`}
+                        onClick={() => applyAdventureTheme(t.key as any)}
+                      >
+                        <span>{t.icon}</span> {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* 字帖大分类选项卡导航 */}
-            <div className="zitie-cat-nav">
-              <button
-                type="button"
-                className={`zcat-btn ${activeZitieTab === 'source' ? 'active' : ''}`}
-                onClick={() => setActiveZitieTab('source')}
-              >
-                <span className="zcat-icon">📖</span>
-                <div className="zcat-text">
-                  <strong>① 词源与内容</strong>
-                  <span>教材必识字 · AI智能搜词 · 自定义文字</span>
+            {/* ① 练习内容来源 */}
+            <div className="zstep-box">
+              <div className="zstep-header">
+                <div className="zstep-title-wrap">
+                  <span className="zstep-num">①</span>
+                  <strong className="zstep-title">练习字词内容</strong>
                 </div>
-              </button>
-              <button
-                type="button"
-                className={`zcat-btn ${activeZitieTab === 'layout' ? 'active' : ''}`}
-                onClick={() => setActiveZitieTab('layout')}
-              >
-                <span className="zcat-icon">📐</span>
-                <div className="zcat-text">
-                  <strong>② 格线与排版</strong>
-                  <span>双字临摹 · 整行单字 · A4整页填满 · 格型</span>
+                {/* 来源切换三选项卡 */}
+                <div className="zsource-tabs">
+                  <button
+                    type="button"
+                    className={`zsource-tab ${zitieSourceMode === 'textbook' ? 'active' : ''}`}
+                    onClick={() => setZitieSourceMode('textbook')}
+                  >
+                    📚 同步教材字库
+                  </button>
+                  <button
+                    type="button"
+                    className={`zsource-tab ${zitieSourceMode === 'custom' ? 'active' : ''}`}
+                    onClick={() => setZitieSourceMode('custom')}
+                  >
+                    ✏️ 自主输入文本
+                  </button>
+                  <button
+                    type="button"
+                    className={`zsource-tab ${zitieSourceMode === 'ai' ? 'active' : ''}`}
+                    onClick={() => setZitieSourceMode('ai')}
+                  >
+                    ✨ AI 智能搜词
+                  </button>
                 </div>
-              </button>
-              <button
-                type="button"
-                className={`zcat-btn ${activeZitieTab === 'style' ? 'active' : ''}`}
-                onClick={() => setActiveZitieTab('style')}
-              >
-                <span className="zcat-icon">🎨</span>
-                <div className="zcat-text">
-                  <strong>③ 字体与样式</strong>
-                  <span>字体颜色 · 字号缩放 · 笔画笔顺 · 中国风背景</span>
-                </div>
-              </button>
-            </div>
+              </div>
 
-            {/* 板块 1: 词源与内容 */}
-            {activeZitieTab === 'source' && (
-              <div className="zitie-section-box">
-                <div className="zsec-header">
-                  <span className="zsec-title">📖 板块 1：词源与练字内容</span>
-                  <span className="zsec-badge">同步官方课本生字库与 AI 智能创作</span>
-                </div>
-
-                {/* 教材版本与学期必识字词源 */}
-                <div className="field-row textbook-row">
-                  <div className="textbook-controls">
-                    <div className="tb-group">
-                      <label>教材版本</label>
+              {/* 来源 1: 同步教材 */}
+              {zitieSourceMode === 'textbook' && (
+                <div className="zsource-panel textbook">
+                  <div className="tb-filter-bar">
+                    <div className="tb-filter-item">
+                      <span className="tb-lbl">教材版本:</span>
                       <div className="chip-group sm">
                         {[
                           { code: 'pep', label: '人教版/部编' },
@@ -974,12 +966,12 @@ export default function QuizPage() {
                       </div>
                     </div>
 
-                    <div className="tb-group">
-                      <label>学期</label>
+                    <div className="tb-filter-item">
+                      <span className="tb-lbl">学期:</span>
                       <div className="chip-group sm">
                         {[
-                          { code: 't1', label: '上学期' },
-                          { code: 't2', label: '下学期' },
+                          { code: 'term1', label: '上学期' },
+                          { code: 'term2', label: '下学期' },
                         ].map((t) => (
                           <button
                             key={t.code}
@@ -995,35 +987,34 @@ export default function QuizPage() {
                   </div>
 
                   {textbookData && (
-                    <div className="textbook-quick-actions">
-                      <span className="tb-title">📚 {textbookData.title}：</span>
+                    <div className="tb-actions-row">
                       <button
                         type="button"
-                        className="tb-btn primary"
+                        className="tb-action-pill primary"
                         onClick={() => loadTextbookChars('recognize')}
-                        title="将本学期识字表全部汉字载入字帖"
+                        title="载入本册必识字表全部汉字"
                       >
                         📖 载入必识字 ({textbookData.total_recognize}字)
                       </button>
                       <button
                         type="button"
-                        className="tb-btn"
+                        className="tb-action-pill"
                         onClick={() => loadTextbookChars('write')}
-                        title="将本学期写字表全部汉字载入字帖"
+                        title="载入本册必写字表全部汉字"
                       >
                         ✏️ 载入必写字 ({textbookData.total_write}字)
                       </button>
 
                       {textbookData.units && textbookData.units.length > 0 && (
                         <select
-                          className="tb-unit-select"
+                          className="tb-select-dropdown"
                           onChange={(e) => {
                             const u = textbookData.units.find((x) => x.name === e.target.value)
                             if (u) loadTextbookChars('unit', u)
                           }}
                           defaultValue=""
                         >
-                          <option value="" disabled>按单元精选生字...</option>
+                          <option value="" disabled>按单元选字...</option>
                           {textbookData.units.map((u) => (
                             <option key={u.name} value={u.name}>
                               {u.name} ({u.chars.length}字)
@@ -1034,7 +1025,7 @@ export default function QuizPage() {
 
                       {textbookData.poems && textbookData.poems.length > 0 && (
                         <select
-                          className="tb-unit-select"
+                          className="tb-select-dropdown"
                           onChange={(e) => {
                             const p = textbookData.poems.find((x) => x.title === e.target.value)
                             if (p) loadTextbookChars('poem', p)
@@ -1051,388 +1042,403 @@ export default function QuizPage() {
                       )}
                     </div>
                   )}
-                </div>
 
-                {/* AI 智能搜词与生成栏 */}
-                <div className="field-row ai-query-row">
-                  <div className="ai-input-wrap">
-                    <span className="ai-icon">✨</span>
-                    <input
-                      type="text"
-                      className="ai-input"
-                      placeholder="AI 智能搜词（例：二年级描写春天的四字词语 / 带有木字旁的生字 / 李白思乡诗句）"
-                      value={aiQuery}
-                      onChange={(e) => setAiQuery(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          handleAISearch()
-                        }
-                      }}
-                    />
+                  {/* 预览当前载入的内容摘要 */}
+                  <div className="tb-current-summary">
+                    <span className="summary-lbl">当前练习内容:</span>
+                    <span className="summary-chars" title={zitieContent}>
+                      {zitieContent ? zitieContent.slice(0, 42) + (zitieContent.length > 42 ? '...' : '') : '暂无内容'}
+                    </span>
+                    <span className="summary-count">({(zitieContent || '').replace(/\s/g, '').length} 字)</span>
                     <button
                       type="button"
-                      className="ai-query-btn"
-                      onClick={() => handleAISearch()}
-                      disabled={aiLoading || !aiQuery.trim()}
+                      className="summary-edit-btn"
+                      onClick={() => setZitieSourceMode('custom')}
+                      title="切换至自主输入进行修改微调"
                     >
-                      {aiLoading ? '生成中…' : 'AI 智能生成'}
-                    </button>
-                    <button
-                      type="button"
-                      className="ai-config-btn"
-                      onClick={() => window.dispatchEvent(new CustomEvent('sk-ai-open-settings'))}
-                      title="配置全局大模型 API Key / Base URL / 模型"
-                    >
-                      ⚙️
-                    </button>
-                    <button
-                      type="button"
-                      className="ai-chat-btn"
-                      style={{
-                        padding: '6px 14px',
-                        borderRadius: '8px',
-                        border: '1px solid rgba(99, 102, 241, 0.3)',
-                        background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(168, 85, 247, 0.12))',
-                        color: '#6366f1',
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
-                      onClick={() => window.dispatchEvent(new CustomEvent('sk-ai-open'))}
-                      title="打开全站通用 AI 智脑对话抽屉"
-                    >
-                      🤖 打开 AI 对话
+                      ✏️ 微调字词
                     </button>
                   </div>
+                </div>
+              )}
 
-                  <div className="ai-chips">
-                    <span className="ai-chip-label">快捷搜索：</span>
-                    {[
-                      '描写春天的四字成语',
-                      '二年级重点生字词',
-                      '三点水旁的必识生字',
-                      '五言绝句古诗',
-                      '励志成语八个',
-                    ].map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        className="ai-chip"
-                        onClick={() => {
-                          setAiQuery(s)
-                          handleAISearch(s)
+              {/* 来源 2: 自主输入 */}
+              {zitieSourceMode === 'custom' && (
+                <div className="zsource-panel custom">
+                  <div className="custom-textarea-wrap">
+                    <textarea
+                      className="zitie-textarea-input"
+                      rows={3}
+                      value={zitieContent}
+                      onChange={(e) => setZitieContent(e.target.value)}
+                      placeholder="输入要练习的汉字、生词、段落或古诗，文字连续输入即可（标点符号会自动过滤）..."
+                    />
+                    <div className="textarea-footer">
+                      <span className="char-stat">
+                        有效字数: <strong>{(zitieContent || '').replace(/\s/g, '').length}</strong> 字
+                      </span>
+                      <div className="textarea-btns">
+                        <button
+                          type="button"
+                          className="txt-btn"
+                          onClick={() => setZitieContent('')}
+                        >
+                          清空
+                        </button>
+                        <button
+                          type="button"
+                          className="txt-btn"
+                          onClick={() => {
+                            const set = Array.from(new Set(zitieContent.split(''))).join('')
+                            setZitieContent(set)
+                            showToast('已完成字词去重！')
+                          }}
+                        >
+                          一键去重
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 古诗标题/作者可选行 */}
+                  <div className="custom-poem-row">
+                    <div className="cpoem-item">
+                      <label>诗词标题 (可选)</label>
+                      <input
+                        type="text"
+                        placeholder="如：静夜思"
+                        value={poemTitle}
+                        onChange={(e) => setPoemTitle(e.target.value)}
+                      />
+                    </div>
+                    <div className="cpoem-item">
+                      <label>作者/朝代 (可选)</label>
+                      <input
+                        type="text"
+                        placeholder="如：[唐] 李白"
+                        value={poemAuthor}
+                        onChange={(e) => setPoemAuthor(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 来源 3: AI 智能搜词 */}
+              {zitieSourceMode === 'ai' && (
+                <div className="zsource-panel ai">
+                  <div className="ai-search-box">
+                    <div className="ai-input-wrap">
+                      <span className="ai-icon">✨</span>
+                      <input
+                        type="text"
+                        className="ai-input"
+                        placeholder="输入练习主题（例：二年级描写春天的四字成语 / 带有木字旁的生字 / 励志名言）"
+                        value={aiQuery}
+                        onChange={(e) => setAiQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            handleAISearch()
+                          }
                         }}
+                      />
+                      <button
+                        type="button"
+                        className="ai-query-btn"
+                        onClick={() => handleAISearch()}
+                        disabled={aiLoading || !aiQuery.trim()}
                       >
-                        {s}
+                        {aiLoading ? '生成中…' : 'AI 智能生成'}
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-config-btn"
+                        onClick={() => window.dispatchEvent(new CustomEvent('sk-ai-open-settings'))}
+                        title="大模型配置"
+                      >
+                        ⚙️
+                      </button>
+                    </div>
+
+                    <div className="ai-chips">
+                      <span className="ai-chip-label">快捷灵感：</span>
+                      {[
+                        '描写春天的四字成语',
+                        '二年级重点生字词',
+                        '提手旁的必识生字',
+                        '五言绝句经典古诗',
+                        '励志四字成语八个',
+                      ].map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          className="ai-chip"
+                          onClick={() => {
+                            setAiQuery(s)
+                            handleAISearch(s)
+                          }}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+
+                    {aiResult && (
+                      <div className="ai-result-card">
+                        <div className="ai-result-header">
+                          <span className="ai-badge">AI 推荐词库 ({aiResult.content.length}字)</span>
+                          <div className="ai-apply-btns">
+                            <button
+                              type="button"
+                              className="btn-sm primary"
+                              onClick={() => {
+                                applyAIWords('replace')
+                                setZitieSourceMode('custom')
+                              }}
+                            >
+                              一键填入字帖
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-sm"
+                              onClick={() => {
+                                applyAIWords('append')
+                                setZitieSourceMode('custom')
+                              }}
+                            >
+                              追加到末尾
+                            </button>
+                          </div>
+                        </div>
+                        <div className="ai-result-content">{aiResult.content}</div>
+                        {aiResult.explanation && (
+                          <div className="ai-result-hint">💡 {aiResult.explanation}</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* ② 核心格型与练习版式 (直观可视化胶囊) */}
+            <div className="zstep-box">
+              <div className="zstep-header">
+                <div className="zstep-title-wrap">
+                  <span className="zstep-num">②</span>
+                  <strong className="zstep-title">核心格型与练习版式</strong>
+                </div>
+              </div>
+
+              <div className="zstep-body">
+                {/* 格子类型选择 */}
+                <div className="core-option-group">
+                  <label className="core-lbl">格子类型</label>
+                  <div className="pill-selector grid-pills">
+                    {[
+                      { code: 'tian', icon: '🈁', label: '田字格' },
+                      { code: 'mi', icon: '✳️', label: '米字格' },
+                      { code: 'pinyin', icon: '🔤', label: '拼音田字格' },
+                      { code: 'hui', icon: '⏹️', label: '回宫格' },
+                      { code: 'jiugong', icon: '▦', label: '九宫格' },
+                      { code: 'fang', icon: '⬜', label: '纯方格' },
+                    ].map((g) => (
+                      <button
+                        key={g.code}
+                        type="button"
+                        className={`pill-btn ${gridType === g.code ? 'active' : ''}`}
+                        onClick={() => setGridType(g.code)}
+                      >
+                        <span className="pill-icon">{g.icon}</span>
+                        <span className="pill-text">{g.label}</span>
                       </button>
                     ))}
                   </div>
-
-                  {aiResult && (
-                    <div className="ai-result-card">
-                      <div className="ai-result-header">
-                        <span className="ai-badge">AI 推荐词库 · {aiResult.source === 'llm' ? '大模型实时生成' : '智能词库匹配'}</span>
-                        <div className="ai-apply-btns">
-                          <button
-                            type="button"
-                            className="btn-sm primary"
-                            onClick={() => applyAIWords('replace')}
-                          >
-                            一键替换填入
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-sm"
-                            onClick={() => applyAIWords('append')}
-                          >
-                            追加到末尾
-                          </button>
-                        </div>
-                      </div>
-                      <div className="ai-result-content">{aiResult.content}</div>
-                      {aiResult.explanation && (
-                        <div className="ai-result-hint">💡 {aiResult.explanation}</div>
-                      )}
-                    </div>
-                  )}
                 </div>
 
-                <div className="field-row">
-                  <label>练习文字内容</label>
-                  <textarea
-                    className="zitie-input"
-                    rows={3}
-                    value={zitieContent}
-                    onChange={(e) => setZitieContent(e.target.value)}
-                    placeholder="输入要练习的汉字、词语或古诗，将按字生成田字格字帖"
-                  />
-                  <p className="hint">将按字符生成格子；空格与换行会忽略。支持去重与笔画排序。</p>
-                </div>
-
-                <div className="field-row inline">
-                  <div>
-                    <label>古诗标题（可选）</label>
-                    <input
-                      type="text"
-                      placeholder="如：悯农"
-                      value={poemTitle}
-                      onChange={(e) => setPoemTitle(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label>朝代与作者（可选）</label>
-                    <input
-                      type="text"
-                      placeholder="如：[唐] 李绅"
-                      value={poemAuthor}
-                      onChange={(e) => setPoemAuthor(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 板块 2: 格线与排版 */}
-            {activeZitieTab === 'layout' && (
-              <div className="zitie-section-box">
-                <div className="zsec-header">
-                  <span className="zsec-title">📐 板块 2：格线与排版格式</span>
-                  <span className="zsec-badge">支持多种临摹排版及 A4 页面全自动铺满</span>
-                </div>
-
-                <div className="field-row">
-                  <label>汉字排版格式 (多种教学布局)</label>
-                  <div className="layout-format-group">
-                    <label className={`fmt-card ${layoutFormat === 'dual_char' ? 'active' : ''}`}>
-                      <input
-                        type="radio"
-                        name="layoutFormat"
-                        value="dual_char"
-                        checked={layoutFormat === 'dual_char'}
-                        onChange={() => setLayoutFormat('dual_char')}
-                      />
-                      <div className="fmt-info">
-                        <span className="fmt-title">🎯 双字临摹 (整行两字)</span>
-                        <span className="fmt-desc">10格时第1、6列为范字，后4格临摹；8格时第1、5列为范字</span>
-                      </div>
-                    </label>
-
-                    <label className={`fmt-card ${layoutFormat === 'single_char' ? 'active' : ''}`}>
-                      <input
-                        type="radio"
-                        name="layoutFormat"
-                        value="single_char"
-                        checked={layoutFormat === 'single_char'}
-                        onChange={() => setLayoutFormat('single_char')}
-                      />
-                      <div className="fmt-info">
-                        <span className="fmt-title">📝 单字整行 (深度巩固)</span>
-                        <span className="fmt-desc">整行集中精练1个字，首格范字，整行其余全为临摹格</span>
-                      </div>
-                    </label>
-
-                    <label className={`fmt-card ${layoutFormat === 'free' ? 'active' : ''}`}>
-                      <input
-                        type="radio"
-                        name="layoutFormat"
-                        value="free"
-                        checked={layoutFormat === 'free'}
-                        onChange={() => setLayoutFormat('free')}
-                      />
-                      <div className="fmt-info">
-                        <span className="fmt-title">📜 自由连续流 (标准排列)</span>
-                        <span className="fmt-desc">依字序紧凑铺排，适合篇章、成语与多字连续练习</span>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-
-                <div className="field-row">
-                  <label>A4 整页填满优化</label>
-                  <div className="chip-group">
-                    <button
-                      type="button"
-                      className={`chip ${fillPage === 'repeat' ? 'active' : ''}`}
-                      onClick={() => setFillPage('repeat')}
-                      title="根据当前格数列数自动循环练习，填满整张 A4 纸不留底部大片空白"
-                    >
-                      🔄 循环练习铺满整页 (推荐·满幅A4)
-                    </button>
-                    <button
-                      type="button"
-                      className={`chip ${fillPage === 'blank' ? 'active' : ''}`}
-                      onClick={() => setFillPage('blank')}
-                      title="字数练完后，自动补足空白格直到填满整页 A4"
-                    >
-                      ⬜ 空白格补齐整页
-                    </button>
-                    <button
-                      type="button"
-                      className={`chip ${fillPage === 'none' ? 'active' : ''}`}
-                      onClick={() => setFillPage('none')}
-                      title="仅生成输入字数，不额外补充"
-                    >
-                      ⏸️ 仅生成输入字数
-                    </button>
-                  </div>
-                  <p className="hint">
-                    {fillPage === 'repeat'
-                      ? '已启用「循环铺满整页」：如 10 列排版时，将自动循环文字填满 140 格，A4 打印整齐饱满！'
-                      : fillPage === 'blank'
-                        ? '已启用「空白格补齐」：在输入字练完后，自动在下方补充空白练习格铺满 A4 整页。'
-                        : '仅按输入字数生成对应的格子数量。'}
-                  </p>
-                </div>
-
-                <div className="field-row inline">
-                  <div>
-                    <label>格子类型</label>
-                    <select value={gridType} onChange={(e) => setGridType(e.target.value)}>
-                      <option value="tian">田字格</option>
-                      <option value="mi">米字格</option>
-                      <option value="pinyin">拼音田字格（四线三格+田字格）</option>
-                      <option value="hui">回字格（回宫格）</option>
-                      <option value="jiugong">九宫格</option>
-                      <option value="fang">方格（无内线）</option>
-                      <option value="line">横线格</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label>每行格数 (列数)</label>
-                    <select value={cellsPerRow} onChange={(e) => setCellsPerRow(Number(e.target.value))}>
-                      {[5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
-                        <option key={n} value={n}>{n} 格 / 行</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label>排版样式</label>
-                    <select
-                      value={layoutMode}
-                      onChange={(e) => {
-                        const m = e.target.value as any
-                        setLayoutMode(m)
-                        if (m === 'poem_5' || m === 'poem_copy') setCellsPerRow(5)
-                        if (m === 'poem_7') setCellsPerRow(7)
-                      }}
-                    >
-                      <option value="normal">标准排版</option>
-                      <option value="poem_5">五言古诗（5列对齐）</option>
-                      <option value="poem_7">七言古诗（7列对齐）</option>
-                      <option value="poem_copy">五言古诗抄写（上下对照）</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 板块 3: 字体与样式 */}
-            {activeZitieTab === 'style' && (
-              <div className="zitie-section-box">
-                <div className="zsec-header">
-                  <span className="zsec-title">🎨 板块 3：字体、颜色与样式</span>
-                  <span className="zsec-badge">书法字体 · 色彩 · 字号缩放 · 水墨背景</span>
-                </div>
-
-                <div className="field-row inline">
-                  <div>
-                    <label>字体（本机中文字体）</label>
-                    <select
-                      className="font-select"
-                      value={fontPath}
-                      onChange={(e) => setFontPath(e.target.value)}
-                    >
-                      <option value="">系统默认</option>
-                      {(fonts.filter((f) => f.cjk).length ? fonts.filter((f) => f.cjk) : fonts).map((f) => (
-                        <option key={f.id} value={f.path}>
-                          {f.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label>字体颜色</label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <select value={fontColor} onChange={(e) => setFontColor(e.target.value)}>
-                        <option value="#18181a">雅致墨黑</option>
-                        <option value="#b71c1c">传统朱砂</option>
-                        <option value="#1a365d">典雅藏青</option>
-                        <option value="#4a2f13">沉香茶褐</option>
-                        <option value="#1b4332">黛青竹绿</option>
-                      </select>
-                      <input
-                        type="color"
-                        value={fontColor}
-                        onChange={(e) => setFontColor(e.target.value)}
-                        style={{ width: '28px', height: '28px', padding: 0, border: 'none', cursor: 'pointer', borderRadius: '4px' }}
-                        title="自定义字体颜色"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label>格线颜色</label>
-                    <select value={gridColor} onChange={(e) => setGridColor(e.target.value as any)}>
-                      <option value="red">经典朱砂红</option>
-                      <option value="green">护眼竹绿</option>
-                      <option value="black">雅致墨黑</option>
-                      <option value="blue">典雅青蓝</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="field-row inline">
-                  <div>
-                    <label>字号大小 (限田字格内)</label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={0.95}
-                        step={0.05}
-                        value={fontSizeScale}
-                        onChange={(e) => setFontSizeScale(Number(e.target.value))}
-                        style={{ width: '90px' }}
-                        title="调整字号大小，上限95%严格限定不超出田字格外框"
-                      />
-                      <select
-                        value={fontSizeScale}
-                        onChange={(e) => setFontSizeScale(Number(e.target.value))}
-                        style={{ minWidth: '70px' }}
+                {/* 练字模式选择 */}
+                <div className="core-option-group">
+                  <label className="core-lbl">练习模式</label>
+                  <div className="pill-selector style-pills">
+                    {[
+                      { code: 'trace', icon: '🖌️', label: '全格描红', desc: '浅灰范字直接摹写' },
+                      { code: 'stroke', icon: '✍️', label: '笔顺分解', desc: '按笔画逐步拆解标红' },
+                      { code: 'copy', icon: '📝', label: '范字临摹', desc: '首格深色范字+空格自主临写' },
+                      { code: 'blank', icon: '📄', label: '纯空白格', desc: '无范字自测或默写' },
+                    ].map((st) => (
+                      <button
+                        key={st.code}
+                        type="button"
+                        className={`pill-btn ${zitieStyle === st.code ? 'active' : ''}`}
+                        onClick={() => setZitieStyle(st.code as any)}
+                        title={st.desc}
                       >
-                        <option value={0.65}>较小 (65%)</option>
-                        <option value={0.75}>标准 (75%)</option>
-                        <option value={0.85}>适中 (85%)</option>
-                        <option value={0.9}>饱满 (90%)</option>
-                        <option value={0.95}>最大 (95%)</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div>
-                    <label>练习模式</label>
-                    <select value={zitieStyle} onChange={(e) => setZitieStyle(e.target.value as any)}>
-                      <option value="trace">全格描红（浅灰范字）</option>
-                      <option value="stroke">笔顺分解（按笔画逐步展开）</option>
-                      <option value="copy">范字临摹（首格深色范字+描红+空格）</option>
-                      <option value="blank">空白练字格（纯练习纸）</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label>中国风宣纸背景</label>
-                    <select value={bgStyle} onChange={(e) => setBgStyle(e.target.value as any)}>
-                      <option value="none">素雅纯白（省墨）</option>
-                      <option value="spring_willow">柳燕春晓（水墨柳燕）</option>
-                      <option value="green_mountain">青绿山水（翠竹青山）</option>
-                      <option value="ink_paper">水墨宣纸（宣纸雅韵）</option>
-                    </select>
+                        <span className="pill-icon">{st.icon}</span>
+                        <span className="pill-text">{st.label}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                <div className="field-row">
-                  <div className="check-row">
+                {/* 排版格式与每行格数 */}
+                <div className="core-inline-grid">
+                  <div className="core-sub-group">
+                    <label className="core-lbl">排版布局</label>
+                    <div className="pill-selector compact">
+                      {[
+                        { code: 'dual_char', label: '🎯 双字临摹 (整行两字)' },
+                        { code: 'single_char', label: '📝 单字整行精练' },
+                        { code: 'free', label: '📜 自由连续流' },
+                      ].map((fmt) => (
+                        <button
+                          key={fmt.code}
+                          type="button"
+                          className={`pill-btn sm ${layoutFormat === fmt.code ? 'active' : ''}`}
+                          onClick={() => setLayoutFormat(fmt.code as any)}
+                        >
+                          {fmt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="core-sub-group">
+                    <label className="core-lbl">每行格数 (列数)</label>
+                    <div className="pill-selector compact">
+                      {[5, 7, 8, 10, 12].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          className={`pill-btn sm ${cellsPerRow === n ? 'active' : ''}`}
+                          onClick={() => {
+                            setCellsPerRow(n)
+                            if (n === 5) setLayoutMode('poem_5')
+                            else if (n === 7) setLayoutMode('poem_7')
+                            else setLayoutMode('normal')
+                          }}
+                        >
+                          {n} 格/行 {n === 10 ? '(标准)' : n === 5 ? '(五言)' : n === 7 ? '(七言)' : ''}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ③ 高级排版与视觉定制 (默认优雅折叠) */}
+            <div className={`zstep-box advanced ${showAdvancedZitie ? 'expanded' : 'collapsed'}`}>
+              <button
+                type="button"
+                className="zadv-toggle-bar"
+                onClick={() => setShowAdvancedZitie((v) => !v)}
+              >
+                <div className="zadv-toggle-left">
+                  <span className="zadv-icon">⚙️</span>
+                  <strong>高级视觉与定制设置</strong>
+                  <span className="zadv-badge">
+                    {bgStyle !== 'none' || gridColor !== 'red' || fontColor !== '#18181a' ? '已自定样式' : '宣纸背景/格色/字体/A4填满'}
+                  </span>
+                </div>
+                <span className="zadv-arrow">{showAdvancedZitie ? '▲ 收起' : '▼ 展开微调'}</span>
+              </button>
+
+              {showAdvancedZitie && (
+                <div className="zadv-content">
+                  {/* 第一排: 宣纸背景 + 格线颜色 */}
+                  <div className="zadv-row-2">
+                    <div className="zadv-field">
+                      <label>中国风宣纸背景</label>
+                      <select value={bgStyle} onChange={(e) => setBgStyle(e.target.value as any)}>
+                        <option value="none">素雅纯白 (省墨推荐)</option>
+                        <option value="spring_willow">柳燕春晓 (水墨春意)</option>
+                        <option value="green_mountain">青绿山水 (翠竹青山)</option>
+                        <option value="ink_paper">水墨宣纸 (雅致书香)</option>
+                      </select>
+                    </div>
+
+                    <div className="zadv-field">
+                      <label>格线颜色</label>
+                      <select value={gridColor} onChange={(e) => setGridColor(e.target.value as any)}>
+                        <option value="red">经典朱砂红</option>
+                        <option value="green">护眼竹绿</option>
+                        <option value="black">雅致墨黑</option>
+                        <option value="blue">典雅青蓝</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* 第二排: 本机字体 + 字体颜色 */}
+                  <div className="zadv-row-2">
+                    <div className="zadv-field">
+                      <label>字体样式</label>
+                      <select
+                        value={fontPath}
+                        onChange={(e) => setFontPath(e.target.value)}
+                      >
+                        <option value="">系统默认字体</option>
+                        {(fonts.filter((f) => f.cjk).length ? fonts.filter((f) => f.cjk) : fonts).map((f) => (
+                          <option key={f.id} value={f.path}>
+                            {f.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="zadv-field">
+                      <label>字体颜色</label>
+                      <div className="color-picker-combo">
+                        <select value={fontColor} onChange={(e) => setFontColor(e.target.value)}>
+                          <option value="#18181a">雅致墨黑</option>
+                          <option value="#b71c1c">传统朱砂</option>
+                          <option value="#1a365d">典雅藏青</option>
+                          <option value="#4a2f13">沉香茶褐</option>
+                          <option value="#1b4332">黛青竹绿</option>
+                        </select>
+                        <input
+                          type="color"
+                          value={fontColor}
+                          onChange={(e) => setFontColor(e.target.value)}
+                          title="自定义颜色"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 第三排: 字号大小 + A4整页优化 */}
+                  <div className="zadv-row-2">
+                    <div className="zadv-field">
+                      <label>
+                        字号大小: <strong>{Math.round(fontSizeScale * 100)}%</strong>
+                      </label>
+                      <div className="range-scale-wrap">
+                        <input
+                          type="range"
+                          min={0.6}
+                          max={0.95}
+                          step={0.05}
+                          value={fontSizeScale}
+                          onChange={(e) => setFontSizeScale(Number(e.target.value))}
+                        />
+                        <span className="range-hint">
+                          {fontSizeScale <= 0.7 ? '较小' : fontSizeScale <= 0.85 ? '标准适中' : '饱满'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="zadv-field">
+                      <label>A4 整页填满优化</label>
+                      <select value={fillPage} onChange={(e) => setFillPage(e.target.value as any)}>
+                        <option value="repeat">🔄 循环文字铺满整页 (推荐·满幅打印)</option>
+                        <option value="blank">⬜ 空白格补齐整页</option>
+                        <option value="none">⏸️ 仅生成输入字数</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* 智能文字过滤选项 */}
+                  <div className="zadv-checks">
                     <label className="check-label">
                       <input
                         type="checkbox"
@@ -1455,7 +1461,7 @@ export default function QuizPage() {
                         checked={sortByStrokes}
                         onChange={(e) => setSortByStrokes(e.target.checked)}
                       />
-                      按笔画数排序（由少到多）
+                      按笔画由少到多排序
                     </label>
                     {zitieStyle === 'trace' && (
                       <label className="check-label">
@@ -1464,21 +1470,14 @@ export default function QuizPage() {
                           checked={trace}
                           onChange={(e) => setTrace(e.target.checked)}
                         />
-                        描红（浅灰范字）
+                        描红浅灰范字
                       </label>
                     )}
                   </div>
-                  <p className="hint">
-                    {zitieStyle === 'stroke'
-                      ? '「笔顺分解」为每个字生成多格：第 1 笔 → 前 2 笔 → … → 完整字（当前笔画高亮标红）。'
-                      : zitieStyle === 'copy'
-                        ? '「范字临摹」每个字一组：首格深色范字对照，后跟浅灰描红与自主临写空格。'
-                        : '勾选「按笔画数排序」可让汉字从简单笔画到复杂笔画循序渐进练习。'}
-                  </p>
                 </div>
-              </div>
-            )}
-          </>
+              )}
+            </div>
+          </div>
         )}
 
         {!isZitie && (
@@ -1517,8 +1516,12 @@ export default function QuizPage() {
 
         {error && <div className="error-box">{error}</div>}
 
-        <button className="btn-primary" onClick={onGenerate} disabled={loading || !skills.length}>
-          {loading ? '生成中…' : isZitie ? '生成字帖' : '生成练习题'}
+        <button
+          className={`btn-primary ${isZitie ? 'btn-zitie-gen' : ''}`}
+          onClick={onGenerate}
+          disabled={loading || (isZitie ? !zitieContent.trim() : !skills.length)}
+        >
+          {loading ? '生成中…' : isZitie ? '🪄 立即生成 A4 语文字帖' : '生成练习题'}
         </button>
       </section>
 
