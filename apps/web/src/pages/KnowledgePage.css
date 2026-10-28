@@ -1,8 +1,9 @@
 .kp-container {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 64px);
+  height: 100%;
   width: 100%;
+  flex: 1;
   overflow: hidden;
   background: #f1f5f9;
 }
@@ -10,20 +11,24 @@
 .kp-layout {
   display: flex;
   flex: 1;
+  width: 100%;
   height: 100%;
   overflow: hidden;
 }
 
-/* Left Sidebar: 320px */
+/* 1. Left Sidebar: Subjects, Edition & Topic Directory (Fixed 300px) */
 .kp-sidebar {
-  width: 320px;
-  min-width: 290px;
+  width: 300px;
+  min-width: 270px;
+  max-width: 320px;
+  flex-shrink: 0;
   background: #ffffff;
   border-right: 1px solid #e2e8f0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   z-index: 10;
+  height: 100%;
 }
 
 .kp-subject-tabs {
@@ -32,6 +37,7 @@
   padding: 8px 10px;
   border-bottom: 1px solid #e2e8f0;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .kp-subject-tab {
@@ -70,6 +76,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .kp-ed-picker-label {
@@ -111,6 +118,7 @@
   gap: 8px;
   border-bottom: 1px solid #f1f5f9;
   background: #ffffff;
+  flex-shrink: 0;
 }
 
 .kp-search-box {
@@ -195,6 +203,7 @@
   color: #64748b;
   border-bottom: 1px solid #f1f5f9;
   background: #f8fafc;
+  flex-shrink: 0;
 }
 
 .kp-topic-list {
@@ -273,7 +282,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 210px;
+  max-width: 200px;
 }
 
 .kp-ti-deps {
@@ -293,14 +302,16 @@
   gap: 10px;
 }
 
-/* Center Graph Section */
+/* 2. Center Graph Section: Takes ALL remaining flex width (min-width: 0 prevents squeeze) */
 .kp-graph-section {
   flex: 1;
+  min-width: 0;
   height: 100%;
   position: relative;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  background: #f8fafc;
 }
 
 .kp-no-topic-placeholder {
@@ -317,10 +328,12 @@
   font-size: 40px;
 }
 
-/* Right Detail Section: 440px */
+/* 3. Right Detail Section: Fixed 420px (Can shrink gracefully to 360px on smaller screens) */
 .kp-detail-section {
-  width: 440px;
+  width: 420px;
   min-width: 360px;
+  max-width: 460px;
+  flex-shrink: 0;
   height: 100%;
   background: #ffffff;
   border-left: 1px solid #e2e8f0;
@@ -337,26 +350,34 @@
   font-size: 13px;
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1280px) {
+  .kp-sidebar {
+    width: 270px;
+    min-width: 250px;
+  }
   .kp-detail-section {
-    width: 380px;
+    width: 360px;
+    min-width: 320px;
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .kp-layout {
     flex-direction: column;
     overflow-y: auto;
   }
   .kp-sidebar {
     width: 100%;
-    height: 300px;
+    max-width: 100%;
+    height: 320px;
   }
   .kp-graph-section {
-    height: 450px;
+    height: 500px;
+    min-height: 450px;
   }
   .kp-detail-section {
     width: 100%;
+    max-width: 100%;
     height: auto;
   }
 }

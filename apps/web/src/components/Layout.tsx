@@ -59,7 +59,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     loc.pathname.startsWith('/annotator')
 
   return (
-    <div className="layout">
+    <div className={`layout ${isKnowledgeActive ? 'layout-knowledge' : ''}`}>
       <header className="header">
         <Link to="/" className="logo">
           <span className="logo-icon">⬡</span>
@@ -175,7 +175,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="main">{children}</main>
+      <main className={`main ${isKnowledgeActive ? 'main-knowledge' : ''}`}>{children}</main>
       <AIAssistant />
       <AuthModal />
     </div>

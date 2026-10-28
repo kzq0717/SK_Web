@@ -349,3 +349,24 @@
   margin: 0 auto;
   padding: 2rem 1.25rem 3.5rem;
 }
+
+
+/* 知识图谱全景工作台专属满屏无边距布局 */
+.layout.layout-knowledge {
+  height: 100vh;
+  max-height: 100vh;
+  overflow: hidden;
+}
+
+.main.main-knowledge {
+  max-width: 100% !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex: 1;
+  height: calc(100vh - 68px);
+  max-height: calc(100vh - 68px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}

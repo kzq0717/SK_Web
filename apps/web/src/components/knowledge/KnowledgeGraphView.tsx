@@ -277,10 +277,23 @@ export default function KnowledgeGraphView({
 
     // Auto fit
     cy.ready(() => {
+      cy.resize()
       cy.fit(undefined, 35)
     })
 
+    // Listen to container size changes and auto-resize Cytoscape
+    const resizeObserver = new ResizeObserver(() => {
+      if (cyRef.current) {
+        cyRef.current.resize()
+        cyRef.current.fit(undefined, 35)
+      }
+    })
+    if (containerRef.current) {
+      resizeObserver.observe(containerRef.current)
+    }
+
     return () => {
+      resizeObserver.disconnect()
       cy.destroy()
       cyRef.current = null
     }

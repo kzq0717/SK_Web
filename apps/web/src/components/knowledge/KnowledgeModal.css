@@ -145,6 +145,7 @@
 
 .km-graph-container {
   flex: 3;
+  min-width: 0;
   height: 100%;
   position: relative;
   border-right: 1px solid #e2e8f0;
@@ -152,6 +153,7 @@
 
 .km-detail-container {
   flex: 2;
+  flex-shrink: 0;
   height: 100%;
   max-width: 520px;
   min-width: 380px;
