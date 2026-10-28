@@ -29,7 +29,8 @@ export default function KnowledgePage() {
 
   const [topics, setTopics] = useState<TopicSummary[]>([])
   const [loadingTopics, setLoadingTopics] = useState<boolean>(true)
-  const [selectedTopicId, setSelectedTopicId] = useState<string>(queryTopicId || 'cnm_221') // Default to 配方法 or first item
+  const [selectedTopicId, setSelectedTopicId] = useState<string>(queryTopicId || 'cnm_221') // Center of graph
+  const [inspectedTopicId, setInspectedTopicId] = useState<string>(queryTopicId || 'cnm_221') // Inspected topic for detail panel & callout
 
   // Load Meta
   useEffect(() => {
@@ -60,6 +61,7 @@ export default function KnowledgePage() {
     setDomain('')
     setSearchKeyword('')
     setSelectedTopicId('') // Immediately reset topic so previous subject's graph doesn't linger
+    setInspectedTopicId('')
 
     // Ensure edition is valid for new subject
     if (meta) {
@@ -91,15 +93,18 @@ export default function KnowledgePage() {
           const exists = data.some((t) => t.id === selectedTopicId)
           if (!exists) {
             setSelectedTopicId(data[0].id)
+            setInspectedTopicId(data[0].id)
           }
         } else {
           setSelectedTopicId('')
+          setInspectedTopicId('')
         }
       })
       .catch((err) => {
         console.error('Failed to load topics', err)
         setTopics([])
         setSelectedTopicId('')
+        setInspectedTopicId('')
       })
       .finally(() => setLoadingTopics(false))
   }, [subject, stage, grade, domain, searchKeyword, edition])
@@ -288,7 +293,10 @@ export default function KnowledgePage() {
                 <div
                   key={t.id}
                   className={`kp-topic-item ${selectedTopicId === t.id ? 'selected' : ''}`}
-                  onClick={() => setSelectedTopicId(t.id)}
+                  onClick={() => {
+                    setSelectedTopicId(t.id)
+                    setInspectedTopicId(t.id)
+                  }}
                 >
                   <div className="kp-ti-top">
                     <span className="kp-ti-name">{t.name}</span>
@@ -314,7 +322,11 @@ export default function KnowledgePage() {
             <KnowledgeGraphView
               topicId={selectedTopicId}
               edition={edition}
-              onSelectTopic={(id) => setSelectedTopicId(id)}
+              onSelectTopic={(id) => setInspectedTopicId(id)}
+              onCenterTopic={(id) => {
+                setSelectedTopicId(id)
+                setInspectedTopicId(id)
+              }}
             />
           ) : (
             <div className="kp-no-topic-placeholder">
@@ -326,11 +338,14 @@ export default function KnowledgePage() {
 
         {/* Right Column: Knowledge Point Detail & LLM-Powered Expansion */}
         <aside className="kp-detail-section">
-          {selectedTopicId ? (
+          {inspectedTopicId || selectedTopicId ? (
             <KnowledgeDetailPanel
-              topicId={selectedTopicId}
+              topicId={inspectedTopicId || selectedTopicId}
               edition={edition}
-              onSelectTopic={(id) => setSelectedTopicId(id)}
+              onSelectTopic={(id) => {
+                setSelectedTopicId(id)
+                setInspectedTopicId(id)
+              }}
             />
           ) : (
             <div className="kp-no-detail-placeholder">

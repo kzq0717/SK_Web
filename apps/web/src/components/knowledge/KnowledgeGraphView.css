@@ -101,6 +101,15 @@
   accent-color: #0284c7;
 }
 
+.kg-hint-tag {
+  font-size: 11.5px;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 4px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
 .kg-ai-dialog-btn {
   display: flex;
   align-items: center;
@@ -273,6 +282,11 @@
 .kg-legend-badge.sw-curr {
   background: #e0f2fe;
   border: 2px solid #0ea5e9;
+}
+
+.kg-legend-badge.sw-active {
+  background: #fffbeb;
+  border: 2px solid #f59e0b;
 }
 
 .kg-legend-line {
