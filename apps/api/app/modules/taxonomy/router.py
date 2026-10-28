@@ -65,8 +65,8 @@ def get_topic_by_id(
 @router.get("/graph/{topic_id}", response_model=GraphResponse)
 def get_topic_graph(
     topic_id: str,
-    up_depth: int = Query(2, ge=1, le=10, description="向上回溯先修层级 (默认2层)"),
-    down_depth: int = Query(1, ge=0, le=5, description="向下探索应用层级 (默认1层)"),
+    up_depth: int = Query(2, ge=0, le=99, description="向上回溯先修层级 (0-99层)"),
+    down_depth: int = Query(1, ge=0, le=99, description="向下探索应用层级 (0-99层)"),
     edition: str = Query("renjiao_math", description="教材版本"),
 ):
     """获取以指定知识点为核心的局部知识图谱（返回 Cytoscape / 交互组件直接可用的节点与连线拓扑）"""

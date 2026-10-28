@@ -51,6 +51,27 @@ export default function KnowledgePage() {
     setSearchParams(params, { replace: true })
   }, [subject, edition, selectedTopicId, setSearchParams])
 
+  // Handle switching subject cleanly
+  const handleSubjectChange = (newSubject: string) => {
+    if (newSubject === subject) return
+    setSubject(newSubject)
+    setStage('all')
+    setGrade(undefined)
+    setDomain('')
+    setSearchKeyword('')
+    setSelectedTopicId('') // Immediately reset topic so previous subject's graph doesn't linger
+
+    // Ensure edition is valid for new subject
+    if (meta) {
+      const isCompat = meta.editions.some(
+        (ed) => ed.id === edition && (ed.subject === 'all' || ed.subject === newSubject)
+      )
+      if (!isCompat) {
+        setEdition('renjiao_math')
+      }
+    }
+  }
+
   // Load Topics list whenever filters change
   useEffect(() => {
     setLoadingTopics(true)
@@ -65,15 +86,21 @@ export default function KnowledgePage() {
     })
       .then((data) => {
         setTopics(data)
-        // If current selected topic not in list or empty, select first
+        // If current selected topic not in list or empty, select first topic of current subject
         if (data.length > 0) {
           const exists = data.some((t) => t.id === selectedTopicId)
-          if (!exists && !queryTopicId) {
+          if (!exists) {
             setSelectedTopicId(data[0].id)
           }
+        } else {
+          setSelectedTopicId('')
         }
       })
-      .catch((err) => console.error('Failed to load topics', err))
+      .catch((err) => {
+        console.error('Failed to load topics', err)
+        setTopics([])
+        setSelectedTopicId('')
+      })
       .finally(() => setLoadingTopics(false))
   }, [subject, stage, grade, domain, searchKeyword, edition])
 
@@ -121,6 +148,11 @@ export default function KnowledgePage() {
     return meta.domains_by_subject[subject]
   }, [meta, subject])
 
+  const availableEditions = useMemo(() => {
+    if (!meta) return []
+    return meta.editions.filter((ed) => ed.subject === 'all' || ed.subject === subject)
+  }, [meta, subject])
+
   return (
     <div className="kp-container">
       {/* 3-Column Layout: Left Directory | Center Graph Canvas | Right Detail & AI Expand */}
@@ -139,11 +171,7 @@ export default function KnowledgePage() {
                 key={s.id}
                 type="button"
                 className={`kp-subject-tab ${subject === s.id ? 'active' : ''}`}
-                onClick={() => {
-                  setSubject(s.id)
-                  setGrade(undefined)
-                  setDomain('')
-                }}
+                onClick={() => handleSubjectChange(s.id)}
               >
                 <span>{s.icon}</span>
                 <span>{s.label}</span>
@@ -162,7 +190,7 @@ export default function KnowledgePage() {
               onChange={(e) => setEdition(e.target.value)}
               className="kp-edition-select"
             >
-              {meta?.editions.map((ed) => (
+              {availableEditions.map((ed) => (
                 <option key={ed.id} value={ed.id}>
                   {ed.label}
                 </option>

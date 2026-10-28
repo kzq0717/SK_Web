@@ -137,7 +137,10 @@ import KnowledgeBadge from '../components/knowledge/KnowledgeBadge'
 ### 3. 跨业务模块联动
 - **题目练习（[`QuizPage.tsx`](file:///d:/Project/Web/SK_Web/apps/web/src/pages/QuizPage.tsx)）**：在数学口算/应用题分类旁提供「🌐 知识图谱溯源」按钮，点击立即呈现对应知识点先修地基。
 - **智能解题（[`SolverPage.tsx`](file:///d:/Project/Web/SK_Web/apps/web/src/pages/SolverPage.tsx)）**：在作业分步批改与考点精析下方，提供关联知识点溯源入口，方便家长和学生直观排查薄弱环节。
-- **独立探索页（[`KnowledgePage.tsx`](file:///d:/Project/Web/SK_Web/apps/web/src/pages/KnowledgePage.tsx)）**：挂载于 `/knowledge`，提供三栏交互布局（左栏检索与教材切换、中栏 Cytoscape 可视化画布、右栏详情与大模型拓展延伸）。
+- **独立探索页（[`KnowledgePage.tsx`](file:///d:/Project/Web/SK_Web/apps/web/src/pages/KnowledgePage.tsx)）**：挂载于 `/knowledge`，提供三栏交互布局（左栏跨学科检索与教材切换、中栏 Cytoscape 可视化画布、右栏详情与大模型拓展延伸）。
+  - **学科切换无缝重置**：切换数学、语文、英语、物理时，自动清空旧学科状态并重置图谱和教材版本。
+  - **双向深层拓扑控制**：支持「⬆️ 向上追溯（前置地基）」与「⬇️ 向下延伸（后续进阶）」独立 0~5 层及全部层级自由调节。
+  - **节点交互式 AI 对话框（[`NodeAIDialog.tsx`](file:///d:/Project/Web/SK_Web/apps/web/src/components/knowledge/NodeAIDialog.tsx)）**：选中画布任意节点即时弹出对话框，提供生活比喻、先修诊断、避坑指南、变式测试 4 大快捷卡片及自由文本提问，支持多轮答疑与一键复制。
 
 ---
 

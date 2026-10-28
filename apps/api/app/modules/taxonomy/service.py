@@ -594,6 +594,7 @@ def _local_offline_expand(
     dependents: list[str],
     expand_type: str,
     edition_label: str,
+    custom_prompt: str = "",
 ) -> str:
     """High-quality pedagogical fallback when API key is missing or offline."""
     name = topic.get("name", "")
@@ -670,6 +671,27 @@ def _local_offline_expand(
 ---
 *💡 配置大模型 API Key 后，AI 将实时为您生成带有具体数值、选项和精准 LaTeX 数学公式的真实题目！*"""
 
+    elif expand_type == "custom" or custom_prompt:
+        q_text = custom_prompt.strip() if custom_prompt else "针对此知识点的学习提问"
+        return f"""### 💬【{name}】AI 导师互动答疑分析
+
+#### 📌 您提出的问题：
+> **"{q_text}"**
+
+#### 💡 针对知识点「{name}」的深度解析与解答：
+1. **概念本质与核心规律**：
+   - 「{name}」归属于 **{domain}** 领域（{edition_label}）。
+   - {desc if desc else f"本知识点的学习要点在于深刻理解基本公式模型与定理内涵，并熟练掌握运算与推导法则。"}
+2. **知识脉络与思维支架**：
+   - **先修前置地基**：**{prereq_str}**。解答或思考该问题时，可优先联想上述先修知识的运算法则。
+   - **后续延伸应用**：**{dep_str}**。此题目的思维方式也是后续进阶学习的典型方法。
+3. **针对该题目的解题突破口与建议**：
+   - 关注题目给出的已知条件与隐含约束（如定义域、边界值、符号变换）。
+   - 将问题拆解为 1~2 个标准子步骤，运用典型法则进行规范书写或检验。
+
+---
+*💡 提示：在右上角配置 DeepSeek / OpenAI API Key，即可获得由在线大模型针对此问题输出的千字级实时深度推导与定制解析！*"""
+
     else:
         return f"""### 💬【{name}】知识点答疑分析
 当前已锁定知识点：**{name}**（{edition_label}，属于 {domain} 领域）。
@@ -718,7 +740,9 @@ def expand_knowledge_point(req: AIExpandRequest) -> AIExpandResponse:
 
     # If no API key, use rich pedagogical engine immediately
     if not api_key:
-        content = _local_offline_expand(topic, prereq_names, dep_names, req.expand_type, edition_label)
+        content = _local_offline_expand(
+            topic, prereq_names, dep_names, req.expand_type, edition_label, req.custom_prompt or ""
+        )
         return AIExpandResponse(
             topic_id=req.topic_id,
             topic_name=tname,
@@ -795,7 +819,9 @@ def expand_knowledge_point(req: AIExpandRequest) -> AIExpandResponse:
         )
     except Exception as e:
         logger.warning("LLM expand call failed (%s), falling back to offline engine", e)
-        fallback_content = _local_offline_expand(topic, prereq_names, dep_names, req.expand_type, edition_label)
+        fallback_content = _local_offline_expand(
+            topic, prereq_names, dep_names, req.expand_type, edition_label, req.custom_prompt or ""
+        )
         fallback_content += f"\n\n*(注：在线大模型连接异常 [{e}]，已自动切换为本地智能教研知识引擎为您响应)*"
         return AIExpandResponse(
             topic_id=req.topic_id,

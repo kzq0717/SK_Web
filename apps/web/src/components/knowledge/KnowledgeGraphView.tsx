@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import cytoscape, { Core, EventObject } from 'cytoscape'
 import dagre from 'cytoscape-dagre'
 import { fetchTopicGraph, GraphResponse } from '../../api/taxonomy'
+import NodeAIDialog from './NodeAIDialog'
 import './KnowledgeGraphView.css'
 
 // Register dagre layout extension once
@@ -16,21 +17,35 @@ interface KnowledgeGraphViewProps {
   edition?: string
   onSelectTopic: (topicId: string) => void
   className?: string
-  initialDepth?: number
+  initialUpDepth?: number
+  initialDownDepth?: number
 }
+
+const DEPTH_OPTIONS = [0, 1, 2, 3, 4, 5, 99]
 
 export default function KnowledgeGraphView({
   topicId,
   edition = 'renjiao_math',
   onSelectTopic,
   className = '',
-  initialDepth = 2,
+  initialUpDepth = 2,
+  initialDownDepth = 1,
 }: KnowledgeGraphViewProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cyRef = useRef<Core | null>(null)
-  const [upDepth, setUpDepth] = useState<number>(initialDepth)
+
+  // Depths for upstream and downstream
+  const [upDepth, setUpDepth] = useState<number>(initialUpDepth)
+  const [downDepth, setDownDepth] = useState<number>(initialDownDepth)
+
   const [loading, setLoading] = useState<boolean>(true)
   const [graphData, setGraphData] = useState<GraphResponse | null>(null)
+
+  // AI Modal dialog state
+  const [aiDialogOpen, setAiDialogOpen] = useState<boolean>(false)
+  const [aiDialogTopicId, setAiDialogTopicId] = useState<string>(topicId)
+  const [autoOpenAIDialog, setAutoOpenAIDialog] = useState<boolean>(true)
+
   const [tooltip, setTooltip] = useState<{
     visible: boolean
     x: number
@@ -46,19 +61,31 @@ export default function KnowledgeGraphView({
     subtitle: '',
   })
 
+  // Sync active topic id with AI dialog
+  useEffect(() => {
+    if (topicId) {
+      setAiDialogTopicId(topicId)
+    }
+  }, [topicId])
+
   // Load graph data from backend
   const loadGraph = useCallback(async () => {
-    if (!topicId) return
+    if (!topicId) {
+      setGraphData(null)
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
-      const data = await fetchTopicGraph(topicId, upDepth, 1, edition)
+      const data = await fetchTopicGraph(topicId, upDepth, downDepth, edition)
       setGraphData(data)
     } catch (err) {
       console.error('Failed to load knowledge graph', err)
+      setGraphData(null)
     } finally {
       setLoading(false)
     }
-  }, [topicId, upDepth, edition])
+  }, [topicId, upDepth, downDepth, edition])
 
   useEffect(() => {
     loadGraph()
@@ -66,7 +93,15 @@ export default function KnowledgeGraphView({
 
   // Initialize and update Cytoscape canvas
   useEffect(() => {
-    if (!containerRef.current || !graphData || loading) return
+    if (!containerRef.current) return
+
+    if (!graphData || loading || graphData.nodes.length === 0) {
+      if (cyRef.current) {
+        cyRef.current.destroy()
+        cyRef.current = null
+      }
+      return
+    }
 
     // Transform backend graph data to Cytoscape elements
     const elements: cytoscape.ElementDefinition[] = []
@@ -223,12 +258,14 @@ export default function KnowledgeGraphView({
       } as any,
     })
 
-    // Interactions
+    // Node Click Interaction: select node and trigger AI Dialog
     cy.on('tap', 'node', (evt: EventObject) => {
       const node = evt.target
       const clickedId = node.id()
-      if (clickedId !== topicId) {
-        onSelectTopic(clickedId)
+      onSelectTopic(clickedId)
+      setAiDialogTopicId(clickedId)
+      if (autoOpenAIDialog) {
+        setAiDialogOpen(true)
       }
     })
 
@@ -244,7 +281,9 @@ export default function KnowledgeGraphView({
           y: renderedPos.y - 35,
           title: data.label,
           subtitle: data.chapter || `${data.grade}年级 · ${data.domain}`,
-          meta: data.isCurrent ? '⭐ 当前正在查看的核心知识点' : '点击切换并聚焦此知识点',
+          meta: data.isCurrent
+            ? '⭐ 当前核心节点 · 点击打开 AI 导师问答'
+            : '点击切换并打开 AI 导师问答',
         })
       }
     })
@@ -263,7 +302,7 @@ export default function KnowledgeGraphView({
           visible: true,
           x: mid.x,
           y: mid.y - 15,
-          title: data.strength === 'hard' ? '🔒 硬先修（强依赖）' : '🔗 软先修（辅助拓展）',
+          title: data.strength === 'hard' ? '🔒 硬先修（必要依赖）' : '🔗 软先修（辅助拓展）',
           subtitle: data.reason,
         })
       }
@@ -297,9 +336,9 @@ export default function KnowledgeGraphView({
       cy.destroy()
       cyRef.current = null
     }
-  }, [graphData, loading, onSelectTopic, topicId])
+  }, [graphData, loading, onSelectTopic, topicId, autoOpenAIDialog])
 
-  // Controls
+  // Canvas Controls
   const handleZoomIn = () => {
     if (cyRef.current) {
       cyRef.current.zoom(cyRef.current.zoom() * 1.25)
@@ -320,34 +359,104 @@ export default function KnowledgeGraphView({
 
   return (
     <div className={`knowledge-graph-pane ${className}`}>
-      {/* Top Toolbar */}
+      {/* Top Toolbar: Dual Direction Controls & AI Actions */}
       <div className="kg-toolbar">
-        <div className="kg-depth-control" role="group" aria-label="向上先修层数">
-          <span className="kg-label">向上追溯：</span>
-          <div className="kg-btn-group">
-            {[1, 2, 3, 99].map((d) => (
-              <button
-                key={d}
-                type="button"
-                className={`kg-depth-btn ${upDepth === d ? 'active' : ''}`}
-                onClick={() => setUpDepth(d)}
-              >
-                {d === 99 ? '全部' : `${d}层`}
-              </button>
-            ))}
+        <div className="kg-toolbar-left">
+          {/* Upstream depth control */}
+          <div className="kg-depth-control" role="group" aria-label="向上先修层数">
+            <span className="kg-label">⬆️ 向上追溯：</span>
+            <div className="kg-btn-group">
+              {DEPTH_OPTIONS.map((d) => (
+                <button
+                  key={`up-${d}`}
+                  type="button"
+                  className={`kg-depth-btn ${upDepth === d ? 'active' : ''}`}
+                  onClick={() => setUpDepth(d)}
+                  title={
+                    d === 0
+                      ? '不展示先修节点'
+                      : d === 99
+                      ? '追溯全部前置根系'
+                      : `向上回溯${d}层先修基础`
+                  }
+                >
+                  {d === 0 ? '0层' : d === 99 ? '全部' : `${d}层`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Downstream depth control */}
+          <div className="kg-depth-control" role="group" aria-label="向下延伸层数">
+            <span className="kg-label">⬇️ 向下延伸：</span>
+            <div className="kg-btn-group">
+              {DEPTH_OPTIONS.map((d) => (
+                <button
+                  key={`down-${d}`}
+                  type="button"
+                  className={`kg-depth-btn ${downDepth === d ? 'active' : ''}`}
+                  onClick={() => setDownDepth(d)}
+                  title={
+                    d === 0
+                      ? '不展示进阶节点'
+                      : d === 99
+                      ? '延伸全部后续应用'
+                      : `向下探索${d}层进阶应用`
+                  }
+                >
+                  {d === 0 ? '0层' : d === 99 ? '全部' : `${d}层`}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        <div className="kg-actions">
-          <button type="button" className="kg-tool-btn" onClick={handleZoomOut} title="缩小画面">
-            －
+        {/* Toolbar Right: AI Dialog Trigger & Canvas Actions */}
+        <div className="kg-toolbar-right">
+          <label className="kg-auto-popup-toggle" title="点击画布节点时，是否自动弹出AI问答对话框">
+            <input
+              type="checkbox"
+              checked={autoOpenAIDialog}
+              onChange={(e) => setAutoOpenAIDialog(e.target.checked)}
+            />
+            <span>点击节点弹出 AI</span>
+          </label>
+
+          <button
+            type="button"
+            className="kg-ai-dialog-btn"
+            onClick={() => setAiDialogOpen(true)}
+            title="打开当前知识点的 AI 导师问答对话框"
+          >
+            <span>🤖 AI 导师问答</span>
           </button>
-          <button type="button" className="kg-tool-btn" onClick={handleZoomIn} title="放大画面">
-            ＋
-          </button>
-          <button type="button" className="kg-tool-btn" onClick={handleFit} title="居中适配全图">
-            ⊡
-          </button>
+
+          <div className="kg-actions">
+            <button
+              type="button"
+              className="kg-tool-btn"
+              onClick={handleZoomOut}
+              title="缩小画面"
+            >
+              －
+            </button>
+            <button
+              type="button"
+              className="kg-tool-btn"
+              onClick={handleZoomIn}
+              title="放大画面"
+            >
+              ＋
+            </button>
+            <button
+              type="button"
+              className="kg-tool-btn"
+              onClick={handleFit}
+              title="居中适配全图"
+            >
+              ⊡
+            </button>
+          </div>
         </div>
       </div>
 
@@ -356,9 +465,17 @@ export default function KnowledgeGraphView({
         {loading && (
           <div className="kg-loading-overlay">
             <div className="kg-spinner" />
-            <span>构建知识图谱拓扑网络...</span>
+            <span>构建知识图谱拓扑网络（上溯 {upDepth === 99 ? '全' : upDepth} 层 · 下延 {downDepth === 99 ? '全' : downDepth} 层）...</span>
           </div>
         )}
+
+        {!loading && (!topicId || (graphData && graphData.nodes.length === 0)) && (
+          <div className="kg-empty-overlay">
+            <span style={{ fontSize: '32px' }}>🌐</span>
+            <span>请在左侧目录选择知识点，查看局部先修脉络与依赖拓扑</span>
+          </div>
+        )}
+
         <div ref={containerRef} className="kg-canvas" />
 
         {/* Floating Tooltip */}
@@ -393,7 +510,7 @@ export default function KnowledgeGraphView({
         </div>
         <div className="kg-legend-item">
           <span className="kg-legend-badge sw-curr" />
-          <span>当前知识点</span>
+          <span>当前核心</span>
         </div>
         <div className="kg-legend-item">
           <span className="kg-legend-line sw-hard" />
@@ -412,6 +529,18 @@ export default function KnowledgeGraphView({
           )}
         </div>
       </div>
+
+      {/* Interactive Node AI Q&A Modal */}
+      <NodeAIDialog
+        topicId={aiDialogTopicId || topicId}
+        edition={edition}
+        isOpen={aiDialogOpen}
+        onClose={() => setAiDialogOpen(false)}
+        onSelectTopic={(id) => {
+          onSelectTopic(id)
+          setAiDialogTopicId(id)
+        }}
+      />
     </div>
   )
 }
