@@ -19,9 +19,11 @@ import {
   fetchTextbookVocab,
   queryAIWords,
 } from '../api/quiz'
+import { useKnowledgeGraph } from '../context/KnowledgeContext'
 import './QuizPage.css'
 
 export default function QuizPage() {
+  const { openKnowledge } = useKnowledgeGraph()
   const [searchParams] = useSearchParams()
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [subject, setSubject] = useState('math')
@@ -777,6 +779,20 @@ export default function QuizPage() {
                   title="唤起 AI 智脑助手，提供数学出题与教学建议"
                 >
                   ✨ 询问 AI 智脑出题
+                </button>
+                <button
+                  type="button"
+                  className="chip sm"
+                  style={{
+                    background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.12), rgba(14, 165, 233, 0.15))',
+                    border: '1px solid rgba(56, 189, 248, 0.4)',
+                    color: '#0284c7',
+                    fontWeight: 600,
+                  }}
+                  onClick={() => openKnowledge('cnm_p040')}
+                  title="查看当前题型在知识图谱中的先修位置与前后关联"
+                >
+                  🌐 知识图谱溯源
                 </button>
               </div>
             </div>

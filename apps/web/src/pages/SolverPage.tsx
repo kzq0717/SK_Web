@@ -6,10 +6,12 @@ import {
   ProblemItem,
   HomeworkSolveResponse,
 } from '../api/solver'
+import { useKnowledgeGraph } from '../context/KnowledgeContext'
 import './SolverPage.css'
 
 export default function SolverPage() {
   const navigate = useNavigate()
+  const { openKnowledge } = useKnowledgeGraph()
 
   // 核心状态
   const [images, setImages] = useState<string[]>([])
@@ -747,6 +749,23 @@ export default function SolverPage() {
 
                 {/* 跨模块生态联动动作 */}
                 <div className="cross-actions-row">
+                  <button
+                    type="button"
+                    className="cross-btn"
+                    style={{
+                      background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.1), rgba(14, 165, 233, 0.15))',
+                      color: '#0284c7',
+                      border: '1px solid rgba(56, 189, 248, 0.4)',
+                      fontWeight: 600,
+                    }}
+                    onClick={() => {
+                      const fallbackTopic = currentProblem.subject === 'physics' ? 'cnp_j001' : 'cnm_221'
+                      openKnowledge(fallbackTopic)
+                    }}
+                    title="在知识图谱中查看本题考点与前置溯源地基"
+                  >
+                    🌐 知识图谱溯源
+                  </button>
                   {currentProblem.can_export_zitie && (
                     <button
                       type="button"

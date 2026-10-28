@@ -50,6 +50,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     loc.pathname.startsWith('/quiz') ||
     loc.pathname.startsWith('/annotator') ||
     loc.pathname.startsWith('/pinyin')
+  const isKnowledgeActive = loc.pathname.startsWith('/knowledge')
   const isCommunityActive = loc.pathname.startsWith('/community')
   const isSolverActive = loc.pathname.startsWith('/solver')
   const isToolsActive =
@@ -70,6 +71,9 @@ export default function Layout({ children }: { children: ReactNode }) {
         <nav className="nav">
           <Link to="/quiz" className={isQuizActive ? 'active' : ''}>
             ✍️ 题目练习
+          </Link>
+          <Link to="/knowledge" className={isKnowledgeActive ? 'active' : ''}>
+            🌐 知识图谱
           </Link>
           <Link to="/community" className={isCommunityActive ? 'active' : ''}>
             💬 家长社区

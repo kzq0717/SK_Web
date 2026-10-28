@@ -6,6 +6,7 @@
 - **文档翻译**（`sk-translate`）：结构保留翻译，支持 Google / MyMemory / LibreTranslate  
 - **题目练习**（`sk-quiz`）：数学加减法生成、入库、A4 打印（可扩展语文/英语）  
 
+知识图谱与教材体系技术文档见：**[docs/TAXONOMY_KNOWLEDGE_GRAPH.md](docs/TAXONOMY_KNOWLEDGE_GRAPH.md)**
 更完整的安装说明见：**[docs/INSTALL.md](docs/INSTALL.md)**  
 生产环境发包与部署说明见：**[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**
 

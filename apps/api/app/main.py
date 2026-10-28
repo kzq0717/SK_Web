@@ -12,6 +12,7 @@ from app.modules.quiz.router import router as quiz_router
 from app.modules.ai.router import router as ai_router
 from app.modules.auth.router import router as auth_router
 from app.modules.community.router import router as community_router
+from app.modules.taxonomy.router import router as taxonomy_router
 from app.modules.convert import models as convert_models  # noqa: F401
 from app.modules.translate import models as translate_models  # noqa: F401
 from app.modules.quiz import models as quiz_models  # noqa: F401
@@ -53,6 +54,7 @@ app.include_router(quiz_router, prefix=settings.API_PREFIX)
 app.include_router(ai_router, prefix=settings.API_PREFIX)
 app.include_router(auth_router, prefix=settings.API_PREFIX)
 app.include_router(community_router, prefix=settings.API_PREFIX)
+app.include_router(taxonomy_router, prefix=settings.API_PREFIX)
 
 
 @app.get("/health")

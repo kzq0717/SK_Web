@@ -9,7 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@types/cytoscape": "^3.21.9",
     "axios": "^1.7.9",
+    "cytoscape": "^3.34.4",
+    "cytoscape-dagre": "^4.0.1",
     "pinyin-pro": "^3.29.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
