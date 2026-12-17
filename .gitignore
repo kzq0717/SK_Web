@@ -24,10 +24,12 @@ build/
 storage/
 apps/api/storage/
 
-# Node / Frontend
+# Node / Frontend / Electron
 node_modules/
 apps/web/node_modules/
 apps/web/dist/
+apps/web/dist-electron/
+apps/web/release/
 apps/web/.vite/
 *.tsbuildinfo
 *.log

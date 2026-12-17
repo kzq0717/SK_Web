@@ -53,10 +53,18 @@ export default function Layout({ children }: { children: ReactNode }) {
   const isKnowledgeActive = loc.pathname.startsWith('/knowledge')
   const isCommunityActive = loc.pathname.startsWith('/community')
   const isSolverActive = loc.pathname.startsWith('/solver')
+  const isGrowthAlbumActive = loc.pathname.startsWith('/growth-album')
   const isToolsActive =
     loc.pathname.startsWith('/convert') ||
     loc.pathname.startsWith('/translate') ||
     loc.pathname.startsWith('/annotator')
+  const mainClasses = [
+    'main',
+    isKnowledgeActive ? 'main-knowledge' : '',
+    isGrowthAlbumActive ? 'main-wide' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <div className={`layout ${isKnowledgeActive ? 'layout-knowledge' : ''}`}>
@@ -80,6 +88,9 @@ export default function Layout({ children }: { children: ReactNode }) {
           </Link>
           <Link to="/solver" className={isSolverActive ? 'active' : ''}>
             ⚡ 智能解题
+          </Link>
+          <Link to="/growth-album" className={isGrowthAlbumActive ? 'active' : ''}>
+            📔 成长纪念册
           </Link>
 
           {/* 独立实用工具下拉模块 */}
@@ -175,7 +186,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className={`main ${isKnowledgeActive ? 'main-knowledge' : ''}`}>{children}</main>
+      <main className={mainClasses}>{children}</main>
       <AIAssistant />
       <AuthModal />
     </div>

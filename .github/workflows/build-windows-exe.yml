@@ -1,0 +1,155 @@
+name: Build Windows EXE & Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: '直接发布到 GitHub Releases（需填写下方 release_tag）'
+        type: boolean
+        required: false
+        default: false
+      release_tag:
+        description: 'Release 标签名（如 v0.1.0，仅手动勾选发布 Release 时必填）'
+        type: string
+        required: false
+        default: ''
+      python_version:
+        description: '生产发布包后端字节码 Python 版本（如 3.11 / 3.12）'
+        type: string
+        required: false
+        default: '3.11'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build web bundle and Windows EXE
+        run: npm run build && npx electron-builder --win portable nsis --x64 -c.compression=normal
+
+      - name: Upload Windows EXE artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SK-GrowthAlbum-Windows-EXE
+          path: |
+            apps/web/release/*.exe
+          if-no-files-found: error
+
+  build-server-release:
+    name: Build Full Web+API Release ZIP
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version || '3.11' }}
+
+      - name: Install frontend dependencies
+        working-directory: apps/web
+        run: npm install
+
+      - name: Package Web + API production release zip
+        run: python scripts/package_release.py --mode pyc
+
+      - name: Upload Web+API release zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SK-Web-Full-Release-ZIP
+          path: |
+            SK_Web_release_*.zip
+          if-no-files-found: error
+
+  publish-github-release:
+    name: Publish GitHub Release
+    needs: [build-windows-exe, build-server-release]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-artifacts
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$REF_NAME"
+          else
+            TAG="$(printf '%s' "$INPUT_TAG" | xargs)"
+          fi
+
+          if [ -z "$TAG" ]; then
+            echo "::error::手动勾选 publish_release 时必须填写 release_tag（例如 v0.1.0）。"
+            exit 1
+          fi
+
+          mapfile -t ASSETS < <(find dist-artifacts -type f \( -name '*.exe' -o -name '*.zip' \) | sort)
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "::error::未找到可上传的构建产物（.exe / .zip）。"
+            exit 1
+          fi
+
+          printf '将上传以下构建产物到 GitHub Release (%s):\n' "$TAG"
+          printf '  - %s\n' "${ASSETS[@]}"
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            if [ "$EVENT_NAME" = "push" ]; then
+              gh release create "$TAG" "${ASSETS[@]}" \
+                --title "$TAG" \
+                --generate-notes \
+                --repo "$GITHUB_REPOSITORY"
+            else
+              gh release create "$TAG" "${ASSETS[@]}" \
+                --title "$TAG" \
+                --generate-notes \
+                --target "$TARGET_SHA" \
+                --repo "$GITHUB_REPOSITORY"
+            fi
+          fi

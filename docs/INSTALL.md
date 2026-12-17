@@ -206,7 +206,29 @@ npm run dev      # 开发：http://localhost:5173
 npm run build    # 生产构建 → dist/
 ```
 
-生产环境只需托管 `dist` 静态文件，**运行机不必长期安装 Node.js**（构建机需要）。
+主要新增前端依赖（已写入 `apps/web/package.json`）：
+
+- `docx`：在浏览器/桌面端纯前端直接生成标准 Word（`.docx`），供 **成长纪念册**（`/growth-album`）导出使用。
+- `lucide-react`：成长纪念册编辑栏与排版面板图标。
+- `electron` / `electron-builder`（`devDependencies`）：可选，用于将前端打包成双击即可运行的 Windows `.exe` 桌面端。
+
+生产环境只需托管 `dist` 静态文件，**运行机不必长期安装 Node.js**（构建机需要）；且 **成长纪念册**（`/growth-album`）纯前端离线可用，无需启动后端 API 与 MySQL。
+
+### 5.1 打包为 Windows 可执行程序（`.exe`，双击直接运行）
+
+```bash
+cd apps/web
+npm install
+npm run build:exe            # 生成绿色单文件免安装版 → apps/web/release/SK-GrowthAlbum-Windows-Portable-0.1.0.exe
+# 或生成向导安装版：
+npm run build:exe:installer  # 生成安装包 → apps/web/release/SK-GrowthAlbum-Windows-Setup-0.1.0.exe
+```
+
+说明：
+- 打包产物位于 `apps/web/release/`，可直接拷贝到任意未安装 Node.js / Python 的 Windows 10/11 电脑上双击运行。
+- 桌面端启动后会直接进入 `/growth-album`（成长纪念册），支持本地 `localStorage` 持久化、手写线打印和 Word（`.docx`）导出。
+- 若本机同时运行了后端（`http://127.0.0.1:8000`），桌面端会自动代理 `/api/*`，可从顶部导航切换使用文件转换、文档翻译和题目练习。
+- 仓库同时提供了 `.github/workflows/build-windows-exe.yml`：在 GitHub **Actions → Build Windows EXE & Release → Run workflow** 可直接云端构建 Windows `.exe` 与 `SK_Web_release_*.zip` 生产发布包（Artifacts）；推送 `v*` 标签（或手动勾选 `publish_release` 并填写 `release_tag`）会自动发布到仓库 **Releases** 页面。
 
 ---
 
@@ -286,6 +308,8 @@ npm run dev
 | 扫描件 OCR | Tesseract（+ 可选 Poppler `pdftoppm`） |
 | 翻译 | 网络（Google API Key 或 MyMemory） |
 | 支付开关 | `.env` 中 `PAYMENT_ENABLED` |
+| 成长纪念册（`/growth-album`）Word 导出 | 前端 `docx`（纯浏览器本地生成，无需后端） |
+| Windows 桌面 `.exe` 打包 | `electron` + `electron-builder`（`npm run build:exe`） |
 
 ---
 
@@ -302,3 +326,6 @@ A: 确认已安装 `Pillow`，并选择目标格式为 **docx**；日志中应�
 
 **Q: 日志在哪？**  
 A: 默认 `{STORAGE_ROOT}/logs/sk-platform.log`，每天滚动保留约 30 天。
+
+**Q: 只想用「成长纪念册」需要安装 Python 和 MySQL 吗？**  
+A: 不需要。成长纪念册为纯前端模块，启动前端（`scripts\start-web.bat` 或直接运行打包后的 `.exe`）即可离线编辑并导出 Word（`.docx`）。

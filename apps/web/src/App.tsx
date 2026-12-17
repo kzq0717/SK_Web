@@ -10,6 +10,7 @@ import SolverPage from './pages/SolverPage'
 import CommunityPage from './pages/CommunityPage'
 import AnnotatorPage from './pages/AnnotatorPage'
 import KnowledgePage from './pages/KnowledgePage'
+import GrowthAlbumPage from './pages/GrowthAlbumPage'
 
 export default function App() {
   return (
@@ -26,6 +27,7 @@ export default function App() {
             <Route path="/solver" element={<SolverPage />} />
             <Route path="/convert" element={<ConvertPage />} />
             <Route path="/translate" element={<TranslatePage />} />
+            <Route path="/growth-album" element={<GrowthAlbumPage />} />
           </Routes>
         </Layout>
         <KnowledgeModal />
