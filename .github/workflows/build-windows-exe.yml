@@ -1,0 +1,39 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/web/package.json
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build web bundle and Windows EXE
+        run: npm run build && npx electron-builder --win portable nsis --x64 -c.compression=normal
+
+      - name: Upload Windows EXE artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SK-GrowthAlbum-Windows-EXE
+          path: |
+            apps/web/release/*.exe
+          if-no-files-found: error

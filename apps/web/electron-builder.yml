@@ -1,0 +1,26 @@
+appId: com.skplatform.web
+productName: SK-GrowthAlbum
+copyright: Copyright © 2026 SK Platform
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/**/*
+  - "!node_modules/**/*"
+asar: true
+compression: store
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+  signAndEditExecutable: false
+portable:
+  artifactName: SK-GrowthAlbum-Windows-Portable-${version}.exe
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: SK-GrowthAlbum-Windows-Setup-${version}.exe
