@@ -3,6 +3,7 @@ import Layout from './components/Layout'
 import ConvertPage from './pages/ConvertPage'
 import TranslatePage from './pages/TranslatePage'
 import QuizPage from './pages/QuizPage'
+import GrowthAlbumPage from './pages/GrowthAlbumPage'
 
 export default function App() {
   return (
@@ -12,6 +13,7 @@ export default function App() {
         <Route path="/convert" element={<ConvertPage />} />
         <Route path="/translate" element={<TranslatePage />} />
         <Route path="/quiz" element={<QuizPage />} />
+        <Route path="/growth-album" element={<GrowthAlbumPage />} />
       </Routes>
     </Layout>
   )

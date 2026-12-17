@@ -4,6 +4,7 @@ import './Layout.css'
 
 export default function Layout({ children }: { children: ReactNode }) {
   const loc = useLocation()
+  const isWidePage = loc.pathname.startsWith('/growth-album')
 
   return (
     <div className="layout">
@@ -25,13 +26,16 @@ export default function Layout({ children }: { children: ReactNode }) {
           <Link to="/quiz" className={loc.pathname.startsWith('/quiz') ? 'active' : ''}>
             题目练习
           </Link>
+          <Link to="/growth-album" className={loc.pathname.startsWith('/growth-album') ? 'active' : ''}>
+            成长纪念册
+          </Link>
         </nav>
         <div className="header-status">
           <span className="status-dot" />
           <span>系统在线</span>
         </div>
       </header>
-      <main className="main">{children}</main>
+      <main className={`main${isWidePage ? ' main-wide' : ''}`}>{children}</main>
     </div>
   )
 }

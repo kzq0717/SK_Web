@@ -90,3 +90,20 @@
   margin: 0 auto;
   padding: 2rem 1.25rem 3.5rem;
 }
+
+.main.main-wide {
+  max-width: 1380px;
+}
+
+@media print {
+  .header {
+    display: none !important;
+  }
+
+  .main,
+  .main.main-wide {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}
