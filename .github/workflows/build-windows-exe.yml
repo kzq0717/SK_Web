@@ -56,9 +56,13 @@ jobs:
       - name: Install frontend dependencies
         run: npm install
 
-      - name: Build Standalone Growth Album EXE (No SK_Web dependencies)
+      - name: Build Standalone Growth Album bundle
         if: ${{ github.event_name == 'push' || inputs.exe_target == 'both' || inputs.exe_target == 'standalone' || !inputs.exe_target }}
-        run: npm run build:album && npx electron-builder --config electron-builder.album.yml --win portable nsis --x64 -c.compression=normal
+        run: npm run build:album
+
+      - name: Package Standalone Growth Album EXE
+        if: ${{ github.event_name == 'push' || inputs.exe_target == 'both' || inputs.exe_target == 'standalone' || !inputs.exe_target }}
+        run: npx electron-builder --config electron-builder.album.yml --win portable nsis --x64 --config.compression=normal
 
       - name: Upload Standalone Growth Album EXE artifacts
         if: ${{ github.event_name == 'push' || inputs.exe_target == 'both' || inputs.exe_target == 'standalone' || !inputs.exe_target }}
@@ -69,9 +73,13 @@ jobs:
             apps/web/release-album/*.exe
           if-no-files-found: error
 
-      - name: Build Full SK Platform web bundle and Windows EXE
+      - name: Build Full SK Platform web bundle
         if: ${{ github.event_name == 'push' || inputs.exe_target == 'both' || inputs.exe_target == 'full' || !inputs.exe_target }}
-        run: npm run build && npx electron-builder --win portable nsis --x64 -c.compression=normal
+        run: npm run build
+
+      - name: Package Full SK Platform Windows EXE
+        if: ${{ github.event_name == 'push' || inputs.exe_target == 'both' || inputs.exe_target == 'full' || !inputs.exe_target }}
+        run: npx electron-builder --win portable nsis --x64 --config.compression=normal
 
       - name: Upload Full SK Platform EXE artifacts
         if: ${{ github.event_name == 'push' || inputs.exe_target == 'both' || inputs.exe_target == 'full' || !inputs.exe_target }}
