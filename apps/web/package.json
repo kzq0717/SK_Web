@@ -9,7 +9,11 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "build:exe": "npm run build && electron-builder --win portable --x64",
-    "build:exe:installer": "npm run build && electron-builder --win nsis --x64"
+    "build:exe:installer": "npm run build && electron-builder --win nsis --x64",
+    "build:album": "tsc -b && vite build --config vite.album.config.ts",
+    "preview:album": "vite preview --config vite.album.config.ts",
+    "build:album:exe": "npm run build:album && electron-builder --config electron-builder.album.yml --win portable --x64",
+    "build:album:exe:installer": "npm run build:album && electron-builder --config electron-builder.album.yml --win nsis --x64"
   },
   "dependencies": {
     "@types/cytoscape": "^3.21.9",

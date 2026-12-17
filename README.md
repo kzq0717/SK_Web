@@ -45,8 +45,11 @@ sk-platform/
 │   │   ├── requirements.txt
 │   │   └── .env.example
 │   └── web/                      # React 前端 + Electron 桌面打包
-│       ├── electron/             # Electron 主进程（内嵌静态服务与 /api 代理）
-│       ├── electron-builder.yml  # Windows .exe 打包配置
+│       ├── electron/             # Electron 主进程（含完整版与成长纪念册独立版入口）
+│       ├── electron-builder.yml        # 完整版 Windows .exe 打包配置
+│       ├── electron-builder.album.yml  # 成长纪念册独立版 Windows .exe 打包配置
+│       ├── growth-album.html           # 成长纪念册独立打包 HTML 入口
+│       ├── vite.album.config.ts        # 成长纪念册独立打包 Vite 配置（不依赖整站）
 │       └── src/
 │           ├── pages/
 │           │   ├── ConvertPage.tsx
@@ -141,6 +144,21 @@ npm run dev
 
 ### 方式一：本地命令行一键打包
 
+#### A. 仅打包「孩子成长纪念册」独立版（推荐，不依赖整套工程）
+
+只打包成长纪念册模块（输出 `dist-album/`，不包含其他业务页面、顶部导航栏或后端依赖）：
+
+```bash
+cd apps/web
+npm install
+npm run build:album                # 仅构建成长纪念册静态包 → apps/web/dist-album/
+npm run build:album:exe            # 生成独立绿色单文件版 → apps/web/release-album/GrowthAlbum-Standalone-Windows-Portable-0.1.0.exe
+# 或生成独立向导安装版：
+npm run build:album:exe:installer  # 生成独立安装程序 → apps/web/release-album/GrowthAlbum-Standalone-Windows-Setup-0.1.0.exe
+```
+
+#### B. 打包 SK Platform 完整版前端
+
 ```bash
 cd apps/web
 npm install
@@ -151,12 +169,12 @@ npm run build:exe:installer  # 生成安装程序：apps/web/release/SK-GrowthAl
 
 ### 方式二：GitHub Actions 云端自动构建与发布 Release 包
 
-仓库已配置 [.github/workflows/build-windows-exe.yml](.github/workflows/build-windows-exe.yml)，同时产出 **Windows 桌面 `.exe`（便携版 + 安装版）** 与 **前后端生产发布包（`SK_Web_release_*.zip`，由 `scripts/package_release.py` 生成）**：
+仓库已配置 [.github/workflows/build-windows-exe.yml](.github/workflows/build-windows-exe.yml)，支持选择打包 **成长纪念册独立版（`standalone`）**、**SK Platform 完整版（`full`）** 或 **两者都打包（`both`）**，同时支持产出前后端生产发布包（`SK_Web_release_*.zip`）：
 
-1. **自动生成 GitHub Release（推荐）**：推送 `v*` 标签（如 `git tag v0.1.0 && git push origin v0.1.0`），或在 **Actions** → **Build Windows EXE & Release** → **Run workflow** 中勾选 **publish_release** 并填写 `release_tag`，构建完成后会自动创建 GitHub Release 并挂载 `.exe` 与 `.zip` 安装包。
-2. **仅构建临时下载包**：直接点击 **Run workflow** 不勾选发布时，可在本次运行详情页底部的 **Artifacts** 下载 `SK-GrowthAlbum-Windows-EXE` 与 `SK-Web-Full-Release-ZIP`。
+1. **自动生成 GitHub Release（推荐）**：推送 `v*` 标签（如 `git tag v0.1.0 && git push origin v0.1.0`），或在 **Actions** → **Build Windows EXE & Release** → **Run workflow** 中勾选 **publish_release** 并填写 `release_tag`，构建完成后会自动创建 GitHub Release 并挂载独立版 `.exe`、完整版 `.exe` 与 `.zip` 安装包。
+2. **仅构建临时下载包**：直接点击 **Run workflow**（可在 `exe_target` 中选 `standalone` 仅构建成长纪念册独立版），构建完成后在运行详情页底部的 **Artifacts** 下载 `GrowthAlbum-Standalone-Windows-EXE`（独立版）、`SK-GrowthAlbum-Windows-EXE`（完整版）或 `SK-Web-Full-Release-ZIP`。
 
-> **说明**：打包后的 `.exe` 默认直接进入 `/growth-album`（成长纪念册），支持纯离线编辑、手写线打印和 Word `.docx` 导出；如需在桌面端同时使用「文件转换 / 文档翻译 / 题目练习」，在本地先启动后端 `apps/api`（默认端口 `8000`）即可，桌面端会自动将 `/api` 请求转发至本地后端。
+> **说明**：独立版 `.exe` 仅包含「孩子成长纪念册」，无整站顶部导航与其余页面，可纯离线编辑、手写线打印并导出 Word（`.docx`）；完整版 `.exe` 默认打开 `/growth-album`，若本地同时启动了后端 `apps/api`（端口 `8000`），会自动将 `/api` 请求转发至本地后端。
 
 ---
 

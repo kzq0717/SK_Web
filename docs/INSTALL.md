@@ -216,19 +216,32 @@ npm run build    # 生产构建 → dist/
 
 ### 5.1 打包为 Windows 可执行程序（`.exe`，双击直接运行）
 
+#### 1) 仅打包「孩子成长纪念册」独立版（不依赖整套工程）
+
+```bash
+cd apps/web
+npm install
+npm run build:album                # 仅构建成长纪念册静态产物 → apps/web/dist-album/
+npm run build:album:exe            # 绿色单文件免安装版 → apps/web/release-album/GrowthAlbum-Standalone-Windows-Portable-0.1.0.exe
+# 或生成向导安装版：
+npm run build:album:exe:installer  # 安装程序 → apps/web/release-album/GrowthAlbum-Standalone-Windows-Setup-0.1.0.exe
+```
+
+- 使用独立入口 `growth-album.html` 与 `vite.album.config.ts`，仅打包成长纪念册界面及 `docx` 导出引擎，不引入知识图谱、题库、文件转换、顶部导航或任何后端接口依赖。
+- 打包产物位于 `apps/web/release-album/`，可直接拷贝到任意未安装 Node.js / Python 的 Windows 10/11 电脑双击运行。
+
+#### 2) 打包 SK Platform 完整版前端
+
 ```bash
 cd apps/web
 npm install
 npm run build:exe            # 生成绿色单文件免安装版 → apps/web/release/SK-GrowthAlbum-Windows-Portable-0.1.0.exe
 # 或生成向导安装版：
-npm run build:exe:installer  # 生成安装包 → apps/web/release/SK-GrowthAlbum-Windows-Setup-0.1.0.exe
+npm run build:exe:installer  # 生成安装程序 → apps/web/release/SK-GrowthAlbum-Windows-Setup-0.1.0.exe
 ```
 
-说明：
-- 打包产物位于 `apps/web/release/`，可直接拷贝到任意未安装 Node.js / Python 的 Windows 10/11 电脑上双击运行。
-- 桌面端启动后会直接进入 `/growth-album`（成长纪念册），支持本地 `localStorage` 持久化、手写线打印和 Word（`.docx`）导出。
-- 若本机同时运行了后端（`http://127.0.0.1:8000`），桌面端会自动代理 `/api/*`，可从顶部导航切换使用文件转换、文档翻译和题目练习。
-- 仓库同时提供了 `.github/workflows/build-windows-exe.yml`：在 GitHub **Actions → Build Windows EXE & Release → Run workflow** 可直接云端构建 Windows `.exe` 与 `SK_Web_release_*.zip` 生产发布包（Artifacts）；推送 `v*` 标签（或手动勾选 `publish_release` 并填写 `release_tag`）会自动发布到仓库 **Releases** 页面。
+- 完整版产物位于 `apps/web/release/`，默认打开 `/growth-album`（成长纪念册），若本机同时启动了后端（`http://127.0.0.1:8000`），会自动代理 `/api/*`，可从顶部导航切换全部平台功能。
+- 仓库同时提供了 `.github/workflows/build-windows-exe.yml`：在 GitHub **Actions → Build Windows EXE & Release → Run workflow** 可选择 `standalone` / `full` / `both` 直接云端构建并下载独立版或完整版 `.exe`（Artifacts）；推送 `v*` 标签（或手动勾选 `publish_release` 并填写 `release_tag`）会自动发布到仓库 **Releases** 页面。
 
 ---
 

@@ -1,0 +1,28 @@
+appId: com.skplatform.growthalbum.standalone
+productName: GrowthAlbum
+copyright: Copyright © 2026 GrowthAlbum
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+extraMetadata:
+  main: electron/main-album.cjs
+directories:
+  output: release-album
+files:
+  - dist-album/**/*
+  - electron/main-album.cjs
+  - "!node_modules/**/*"
+asar: true
+compression: store
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+  signAndEditExecutable: false
+portable:
+  artifactName: GrowthAlbum-Standalone-Windows-Portable-${version}.exe
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: GrowthAlbum-Standalone-Windows-Setup-${version}.exe

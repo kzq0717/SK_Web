@@ -3,6 +3,15 @@ name: Build Windows EXE & Release
 on:
   workflow_dispatch:
     inputs:
+      exe_target:
+        description: 'Windows EXE 打包范围 (both=独立版+完整版, standalone=仅孩子成长纪念册独立版, full=仅SK Platform完整版)'
+        type: choice
+        required: false
+        default: 'both'
+        options:
+          - both
+          - standalone
+          - full
       publish_release:
         description: '直接发布到 GitHub Releases（需填写下方 release_tag）'
         type: boolean
@@ -47,10 +56,25 @@ jobs:
       - name: Install frontend dependencies
         run: npm install
 
-      - name: Build web bundle and Windows EXE
+      - name: Build Standalone Growth Album EXE (No SK_Web dependencies)
+        if: ${{ github.event_name == 'push' || inputs.exe_target == 'both' || inputs.exe_target == 'standalone' || !inputs.exe_target }}
+        run: npm run build:album && npx electron-builder --config electron-builder.album.yml --win portable nsis --x64 -c.compression=normal
+
+      - name: Upload Standalone Growth Album EXE artifacts
+        if: ${{ github.event_name == 'push' || inputs.exe_target == 'both' || inputs.exe_target == 'standalone' || !inputs.exe_target }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: GrowthAlbum-Standalone-Windows-EXE
+          path: |
+            apps/web/release-album/*.exe
+          if-no-files-found: error
+
+      - name: Build Full SK Platform web bundle and Windows EXE
+        if: ${{ github.event_name == 'push' || inputs.exe_target == 'both' || inputs.exe_target == 'full' || !inputs.exe_target }}
         run: npm run build && npx electron-builder --win portable nsis --x64 -c.compression=normal
 
-      - name: Upload Windows EXE artifacts
+      - name: Upload Full SK Platform EXE artifacts
+        if: ${{ github.event_name == 'push' || inputs.exe_target == 'both' || inputs.exe_target == 'full' || !inputs.exe_target }}
         uses: actions/upload-artifact@v4
         with:
           name: SK-GrowthAlbum-Windows-EXE

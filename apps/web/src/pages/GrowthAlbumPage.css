@@ -1,3 +1,14 @@
+.ga-standalone-shell {
+  max-width: 1380px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 3rem;
+}
+
+.ga-standalone-shell .ga-editor-panel {
+  top: 16px;
+}
+
 .ga-page {
   --font-fangsong: "FangSong", "STFangsong", "仿宋", "FangSong_GB2312", "Songti SC", Georgia, serif;
   display: flex;
@@ -821,6 +832,7 @@
     display: none !important;
   }
 
+  .ga-standalone-shell,
   .ga-page,
   .ga-workspace,
   .ga-preview-panel,

@@ -30,6 +30,8 @@ apps/web/node_modules/
 apps/web/dist/
 apps/web/dist-electron/
 apps/web/release/
+apps/web/release-album/
+apps/web/dist-album/
 apps/web/.vite/
 *.tsbuildinfo
 *.log
